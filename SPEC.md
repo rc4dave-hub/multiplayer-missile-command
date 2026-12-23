@@ -45,7 +45,6 @@ UDP and mDNS usually cannot cross the public internet. The same **Beacon / Local
 | Setting | Values | Default |
 | --- | --- | --- |
 | Score Goal | 900, 1500, 2000, 3000, 4000 | 1500 |
-| Catch-Up Research | ON / OFF | ON |
 | Add AI Bots | 0–7 | 1 |
 
 A match needs 2–8 seats filled by humans plus bots. Only the host edits settings and starts the round.
@@ -117,15 +116,15 @@ Four mirrored upgrades, three tiers, costs **1 / 2 / 3**. Tiers must be bought i
 - **Faster Turret:** +10% / +20% / +30% fire/reload rate
 - **Wider Turret Blast:** +15% / +30% / +50% explosion radius
 
-### Catch-Up Research (host toggle)
-When ON, last-place players (ties included) receive **+1 bonus research point** whenever research is awarded, and their next upgrade costs **1 less** (minimum 1).
-
 ### Visibility
 Other players’ research picks stay hidden through **Round 1** and are revealed to everyone from **Round 2** onward. Visual missile effects still appear in Round 1.
 
 ## 6. Visuals and audio
 
 - Clean vector lines, soft neon glows, deep dark tactical backdrop, distinct player colors.
+- Cities are layered futuristic citadels with lit windows and a glowing energy spire; destroyed cities leave a charred crater and smoke.
+- Offensive launchers are armored bunker complexes with twin silo bays, visible warheads when ready, and a launch flash when firing.
+- Defensive turrets are octagonal armored emplacements with a rotating dual-barrel head that tracks the last shot, distinct from the launchers.
 - Partial-dome arcs, missile trails, stealth blips, shockwave rings, destruction particles.
 - Web Audio API synth-arcade mix: launches, interceptions, city impacts, tense underscore.
 - Underscore swells as players are eliminated and drops to a low drone when one player remains, until the next round.
@@ -153,7 +152,7 @@ The server listens on `0.0.0.0:8787` unless `PORT` is set.
 2. Allow inbound **TCP 8787** (game + WebSocket) and **UDP 41234** (LAN beacons). mDNS uses UDP 5353.
 3. On each phone or laptop, open `http://<LAN-IP>:8787`.
 4. Enter a callsign. One player taps **Host Game**. Others tap that host in **Beacon / Local Hosts**.
-5. Host sets score goal, catch-up, and bots, then taps **Start Match**.
+5. Host sets score goal and bots, then taps **Start Match**.
 
 If the beacon list is empty:
 - Confirm every device is on the same Wi-Fi, not a guest/client-isolation network.

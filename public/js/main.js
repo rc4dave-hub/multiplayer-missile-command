@@ -19,7 +19,6 @@
     hostSettings: document.getElementById("hostSettings"),
     waitHost: document.getElementById("waitHost"),
     goalRow: document.getElementById("goalRow"),
-    catchUpBtn: document.getElementById("catchUpBtn"),
     botRow: document.getElementById("botRow"),
     startBtn: document.getElementById("startBtn"),
     scoreStrip: document.getElementById("scoreStrip"),
@@ -52,6 +51,8 @@
     drag: null,
     lastTap: 0,
     heardEvents: new Set(),
+    turretAim: {},
+    launchFlash: {},
     dpr: 1,
     width: 0,
     height: 0,
@@ -154,8 +155,32 @@
       const key = `${event.t}:${event.type}:${event.x || ""}:${event.playerId || ""}`;
       if (state.heardEvents.has(key)) continue;
       state.heardEvents.add(key);
-      if (event.type === "launchDefense") audio.launch(true);
-      if (event.type === "launchOffense") audio.launch(false);
+      if (event.type === "launchDefense") {
+        audio.launch(true);
+        if (event.playerId) state.turretAim[event.playerId] = { x: event.x, y: event.y, t: performance.now() };
+      }
+      if (event.type === "launchOffense") {
+        audio.launch(false);
+        const owner = (snap.players || []).find((p) => p.id === event.playerId);
+        const missile = (snap.missiles || []).find((m) => m.kind === "offense" && m.ownerId === event.playerId);
+        if (owner) {
+          let best = null;
+          let bestScore = Infinity;
+          for (const structure of owner.structures || []) {
+            if (structure.kind !== "offense") continue;
+            const score = missile
+              ? Math.hypot(structure.x - missile.sx, structure.y - missile.sy)
+              : structure.reload > 0
+                ? -structure.reload
+                : 999;
+            if (score < bestScore) {
+              bestScore = score;
+              best = structure;
+            }
+          }
+          if (best) state.launchFlash[best.id] = performance.now();
+        }
+      }
       if (event.type === "intercept") audio.intercept();
       if (event.type === "cityHit") audio.city();
     }
@@ -190,7 +215,7 @@
   }
 
   function joinHost(host) {
-    window.MMCAudio.unlock();
+    unlockAudio();
     const name = callsign();
     if (name.length < 2) return showError("Enter a callsign first.");
     localStorage.setItem("mmc-callsign", name);
@@ -226,8 +251,6 @@
         chip.addEventListener("click", () => send({ type: "settings", scoreGoal: goal }));
         ui.goalRow.appendChild(chip);
       }
-      ui.catchUpBtn.textContent = lobby.settings.catchUp ? "ON" : "OFF";
-      ui.catchUpBtn.classList.toggle("on", lobby.settings.catchUp);
       ui.botRow.innerHTML = "";
       for (let n = 0; n <= 7; n += 1) {
         const chip = document.createElement("button");
@@ -253,22 +276,10 @@
     ui.timerLabel.textContent = formatTime(snap.timeLeft);
     const me = snap.players.find((p) => p.id === snap.you);
     ui.ammoLabel.textContent = me ? `DEF ${me.ammo ?? 0}` : "DEF —";
-    ui.rpLabel.textContent = `${me && me.researchPoints != null ? me.researchPoints : 0} RP${me && me.lastPlace ? " · CATCH-UP" : ""}`;
+    ui.rpLabel.textContent = `${me && me.researchPoints != null ? me.researchPoints : 0} RP`;
     ui.banner.classList.toggle("hidden", !(snap.banner && snap.banner.text));
     if (snap.banner) ui.banner.textContent = snap.banner.text;
-
-    ui.upgradeRow.innerHTML = "";
-    for (const id of C.UPGRADE_ORDER) {
-      const def = C.UPGRADES[id];
-      const tier = me && me.research ? me.research[id] : 0;
-      const btn = document.createElement("button");
-      btn.className = "upgrade ghost";
-      btn.type = "button";
-      const nextCost = tier >= 3 ? "MAX" : `${Math.max(1, C.UPGRADE_COSTS[tier] - (me && me.lastPlace ? 1 : 0))} RP`;
-      btn.innerHTML = `<strong>${def.short} ${tier}/3</strong><small>${def.name} · ${tier >= 3 ? def.tiers[2] : nextCost}</small>`;
-      btn.addEventListener("click", () => send({ type: "research", upgradeId: id }));
-      ui.upgradeRow.appendChild(btn);
-    }
+    renderUpgrades(me);
 
     if (snap.round < 2) {
       ui.enemyResearch.textContent = "Enemy research hidden until Round 2.";
@@ -294,6 +305,33 @@
       ui.overlayMsg.textContent = "Sector dark — you are eliminated";
     } else {
       ui.overlayMsg.classList.add("hidden");
+    }
+  }
+
+  function renderUpgrades(me) {
+    if (ui.upgradeRow.childElementCount !== C.UPGRADE_ORDER.length) {
+      ui.upgradeRow.innerHTML = "";
+      for (const id of C.UPGRADE_ORDER) {
+        const btn = document.createElement("button");
+        btn.className = "upgrade ghost";
+        btn.type = "button";
+        btn.dataset.upgradeId = id;
+        ui.upgradeRow.appendChild(btn);
+      }
+    }
+    const points = me && me.researchPoints != null ? me.researchPoints : 0;
+    for (const btn of ui.upgradeRow.querySelectorAll("[data-upgrade-id]")) {
+      const id = btn.dataset.upgradeId;
+      const def = C.UPGRADES[id];
+      const tier = me && me.research ? me.research[id] || 0 : 0;
+      const maxed = tier >= 3;
+      const cost = maxed ? Infinity : C.UPGRADE_COSTS[tier];
+      const affordable = !maxed && points >= cost;
+      btn.disabled = maxed || !affordable;
+      btn.classList.toggle("maxed", maxed);
+      btn.classList.toggle("ready", affordable);
+      const nextCost = maxed ? "MAX" : `${cost} RP`;
+      btn.innerHTML = `<strong>${def.short} ${tier}/3 · ${nextCost}</strong><small>${def.name}${maxed ? " · " + def.tiers[2] : ""}</small>`;
     }
   }
 
@@ -434,40 +472,279 @@
     return `rgba(${r},${g},${b},${a})`;
   }
 
-  function drawStructure(structure, color) {
-    if (!structure.alive) {
-      ctx.fillStyle = "rgba(255,255,255,0.12)";
-      ctx.beginPath();
-      ctx.arc(structure.x, structure.y, 3, 0, Math.PI * 2);
-      ctx.fill();
-      return;
-    }
+  function structureAngle(player) {
+    return player && Number.isFinite(player.angle) ? player.angle : -Math.PI / 2;
+  }
+
+  function drawCity(structure, player) {
+    const color = player.color;
+    const pulse = 0.55 + 0.45 * Math.sin(performance.now() / 420 + structure.x * 0.01);
     ctx.save();
+    ctx.translate(structure.x, structure.y);
+    ctx.rotate(structureAngle(player) + Math.PI / 2);
+
+    ctx.fillStyle = hexAlpha(color, 0.16 + pulse * 0.1);
+    ctx.beginPath();
+    ctx.ellipse(0, 7, 16, 5.5, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = hexAlpha(color, 0.55 + pulse * 0.3);
+    ctx.lineWidth = 1.1 / state.cam.zoom;
+    ctx.beginPath();
+    ctx.ellipse(0, 7, 16, 5.5, 0, 0, Math.PI * 2);
+    ctx.stroke();
+
+    const towers = [
+      { x: -10, w: 6, h: 12 },
+      { x: -4.2, w: 7.2, h: 20 },
+      { x: 3.4, w: 6.4, h: 15 },
+      { x: 9.2, w: 5.2, h: 10 },
+    ];
+    for (const tower of towers) {
+      ctx.fillStyle = hexAlpha(color, 0.88);
+      ctx.shadowColor = color;
+      ctx.shadowBlur = 10;
+      ctx.fillRect(tower.x, 6 - tower.h, tower.w, tower.h);
+      ctx.shadowBlur = 0;
+      ctx.fillStyle = "rgba(5,7,13,0.55)";
+      ctx.fillRect(tower.x + 0.8, 6 - tower.h + 1.2, tower.w - 1.6, tower.h - 2);
+      ctx.fillStyle = hexAlpha("#fff6c8", 0.55 + pulse * 0.35);
+      for (let row = 0; row < Math.floor(tower.h / 3.2); row += 1) {
+        ctx.fillRect(tower.x + 1.5, 4.4 - tower.h + row * 3.2, 1.3, 1.3);
+        ctx.fillRect(tower.x + tower.w - 2.8, 4.4 - tower.h + row * 3.2, 1.3, 1.3);
+      }
+    }
+
+    ctx.strokeStyle = hexAlpha("#e8fbff", 0.9);
+    ctx.lineWidth = 1.3 / state.cam.zoom;
+    ctx.beginPath();
+    ctx.moveTo(-0.6, -14);
+    ctx.lineTo(-0.6, -24);
+    ctx.stroke();
+    ctx.fillStyle = hexAlpha("#9ff7ff", 0.55 + pulse * 0.45);
+    ctx.shadowColor = "#9ff7ff";
+    ctx.shadowBlur = 14;
+    ctx.beginPath();
+    ctx.arc(-0.6, -25.2, 1.8, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  function drawCityRubble(structure, player) {
+    ctx.save();
+    ctx.translate(structure.x, structure.y);
+    ctx.rotate(structureAngle(player) + Math.PI / 2);
+    ctx.fillStyle = "rgba(28, 18, 14, 0.92)";
+    ctx.beginPath();
+    ctx.ellipse(0, 3, 15, 7, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "rgba(70, 42, 28, 0.9)";
+    ctx.beginPath();
+    ctx.moveTo(-11, 4);
+    ctx.lineTo(-6, -3);
+    ctx.lineTo(-1, 3);
+    ctx.lineTo(5, -5);
+    ctx.lineTo(12, 4);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = "rgba(255, 120, 48, 0.28)";
+    ctx.beginPath();
+    ctx.ellipse(1, 2, 5, 2.2, 0, 0, Math.PI * 2);
+    ctx.fill();
+    const smoke = (performance.now() / 700) % 1;
+    ctx.fillStyle = `rgba(180,180,190,${0.22 * (1 - smoke)})`;
+    ctx.beginPath();
+    ctx.arc(-2, -6 - smoke * 10, 3 + smoke * 3, 0, Math.PI * 2);
+    ctx.arc(3, -9 - smoke * 8, 2.4 + smoke * 2.4, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  function drawLauncher(structure, player) {
+    const color = player.color;
+    const ready = !(structure.reload > 0);
+    const flashAge = performance.now() - (state.launchFlash[structure.id] || 0);
+    const flashing = flashAge >= 0 && flashAge < 220;
+    ctx.save();
+    ctx.translate(structure.x, structure.y);
+    ctx.rotate(structureAngle(player) + Math.PI / 2);
+    if (flashing) ctx.translate(0, 1.4);
+
+    ctx.fillStyle = hexAlpha(color, 0.22);
+    ctx.beginPath();
+    ctx.moveTo(-14, 8);
+    ctx.lineTo(-11, -2);
+    ctx.lineTo(11, -2);
+    ctx.lineTo(14, 8);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = hexAlpha(color, 0.9);
     ctx.shadowColor = color;
     ctx.shadowBlur = 10;
-    ctx.fillStyle = color;
-    if (structure.kind === "city") {
-      ctx.fillRect(structure.x - 7, structure.y - 6, 14, 12);
-      ctx.fillRect(structure.x - 3, structure.y - 11, 6, 5);
-    } else if (structure.kind === "offense") {
+    ctx.beginPath();
+    ctx.moveTo(-12, 7);
+    ctx.lineTo(-9, -1);
+    ctx.lineTo(9, -1);
+    ctx.lineTo(12, 7);
+    ctx.closePath();
+    ctx.fill();
+    ctx.shadowBlur = 0;
+    ctx.fillStyle = "rgba(5,7,13,0.45)";
+    ctx.fillRect(-8.5, 0.5, 7, 5);
+    ctx.fillRect(1.5, 0.5, 7, 5);
+
+    ctx.fillStyle = ready ? hexAlpha("#f4fbff", 0.95) : hexAlpha(color, 0.35);
+    ctx.fillRect(-7.4, -8, 4.2, 8);
+    ctx.fillRect(3.2, -8, 4.2, 8);
+    if (ready) {
+      ctx.fillStyle = "#fff";
       ctx.beginPath();
-      ctx.moveTo(structure.x, structure.y - 9);
-      ctx.lineTo(structure.x + 7, structure.y + 6);
-      ctx.lineTo(structure.x - 7, structure.y + 6);
+      ctx.moveTo(-5.3, -12.5);
+      ctx.lineTo(-3.2, -8);
+      ctx.lineTo(-7.4, -8);
+      ctx.closePath();
+      ctx.moveTo(5.3, -12.5);
+      ctx.lineTo(7.4, -8);
+      ctx.lineTo(3.2, -8);
       ctx.closePath();
       ctx.fill();
-    } else {
+    }
+
+    ctx.fillStyle = ready ? hexAlpha("#7cff6b", 0.95) : hexAlpha("#ff8a3c", 0.7);
+    ctx.beginPath();
+    ctx.arc(0, 3.2, 1.5, 0, Math.PI * 2);
+    ctx.fill();
+
+    if (flashing) {
+      ctx.fillStyle = `rgba(255, 230, 160, ${1 - flashAge / 220})`;
+      ctx.shadowColor = "#ffe08a";
+      ctx.shadowBlur = 18;
       ctx.beginPath();
-      ctx.arc(structure.x, structure.y, 7, 0, Math.PI * 2);
+      ctx.arc(-5.3, -13, 4.5, 0, Math.PI * 2);
+      ctx.arc(5.3, -13, 4.5, 0, Math.PI * 2);
       ctx.fill();
-      ctx.strokeStyle = "#05070d";
-      ctx.lineWidth = 2 / state.cam.zoom;
-      ctx.beginPath();
-      ctx.moveTo(structure.x, structure.y);
-      ctx.lineTo(structure.x, structure.y - 12);
-      ctx.stroke();
     }
     ctx.restore();
+  }
+
+  function drawLauncherWreck(structure, player) {
+    ctx.save();
+    ctx.translate(structure.x, structure.y);
+    ctx.rotate(structureAngle(player) + Math.PI / 2);
+    ctx.fillStyle = "rgba(24, 26, 32, 0.95)";
+    ctx.beginPath();
+    ctx.moveTo(-13, 7);
+    ctx.lineTo(-8, -2);
+    ctx.lineTo(4, -4);
+    ctx.lineTo(13, 6);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = "rgba(255,255,255,0.12)";
+    ctx.lineWidth = 1 / state.cam.zoom;
+    ctx.beginPath();
+    ctx.moveTo(-6, 2);
+    ctx.lineTo(7, -1);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  function turretAimAngle(player, structure) {
+    const aim = state.turretAim[player.id];
+    if (aim) return Math.atan2(aim.y - structure.y, aim.x - structure.x);
+    return structureAngle(player) + Math.PI;
+  }
+
+  function drawTurret(structure, player) {
+    const color = player.color;
+    const aim = turretAimAngle(player, structure);
+    const sweep = (performance.now() / 900) % (Math.PI * 2);
+    ctx.save();
+    ctx.translate(structure.x, structure.y);
+
+    ctx.fillStyle = hexAlpha(color, 0.18);
+    ctx.beginPath();
+    ctx.arc(0, 0, 13, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.save();
+    ctx.rotate(sweep);
+    ctx.strokeStyle = hexAlpha(color, 0.28);
+    ctx.lineWidth = 1.2 / state.cam.zoom;
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.lineTo(16, 0);
+    ctx.stroke();
+    ctx.restore();
+
+    ctx.fillStyle = hexAlpha(color, 0.92);
+    ctx.shadowColor = color;
+    ctx.shadowBlur = 10;
+    ctx.beginPath();
+    for (let i = 0; i < 8; i += 1) {
+      const a = (Math.PI / 8) + (i * Math.PI) / 4;
+      const x = Math.cos(a) * 10;
+      const y = Math.sin(a) * 10;
+      if (i === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    }
+    ctx.closePath();
+    ctx.fill();
+    ctx.shadowBlur = 0;
+    ctx.fillStyle = "rgba(5,7,13,0.5)";
+    ctx.beginPath();
+    ctx.arc(0, 0, 5.4, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.save();
+    ctx.rotate(aim);
+    ctx.fillStyle = hexAlpha("#f4fbff", 0.95);
+    ctx.fillRect(1, -3.4, 13, 2.1);
+    ctx.fillRect(1, 1.3, 13, 2.1);
+    ctx.fillStyle = hexAlpha(color, 0.95);
+    ctx.beginPath();
+    ctx.arc(0, 0, 4.2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = hexAlpha("#9ff7ff", 0.9);
+    ctx.beginPath();
+    ctx.arc(12.4, -2.3, 1.1, 0, Math.PI * 2);
+    ctx.arc(12.4, 2.3, 1.1, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+    ctx.restore();
+  }
+
+  function drawTurretWreck(structure) {
+    ctx.save();
+    ctx.translate(structure.x, structure.y);
+    ctx.fillStyle = "rgba(22, 24, 30, 0.95)";
+    ctx.beginPath();
+    for (let i = 0; i < 8; i += 1) {
+      const a = Math.PI / 8 + (i * Math.PI) / 4;
+      const x = Math.cos(a) * 9;
+      const y = Math.sin(a) * 9;
+      if (i === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    }
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = "rgba(255,255,255,0.14)";
+    ctx.lineWidth = 1.2 / state.cam.zoom;
+    ctx.beginPath();
+    ctx.moveTo(-4, 1);
+    ctx.lineTo(6, -3);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  function drawStructure(structure, player) {
+    if (!structure.alive) {
+      if (structure.kind === "city") drawCityRubble(structure, player);
+      else if (structure.kind === "offense") drawLauncherWreck(structure, player);
+      else drawTurretWreck(structure);
+      return;
+    }
+    if (structure.kind === "city") drawCity(structure, player);
+    else if (structure.kind === "offense") drawLauncher(structure, player);
+    else drawTurret(structure, player);
   }
 
   function drawMissile(missile, owner) {
@@ -547,7 +824,7 @@
     const byId = Object.fromEntries(snap.players.map((p) => [p.id, p]));
     for (const player of snap.players) {
       drawDome(player);
-      for (const structure of player.structures) drawStructure(structure, player.color);
+      for (const structure of player.structures) drawStructure(structure, player);
       const labelR = snap.ringRadius + 28;
       ctx.fillStyle = hexAlpha(player.color, player.eliminated ? 0.35 : 0.9);
       ctx.font = `${12 / state.cam.zoom}px sans-serif`;
@@ -586,7 +863,7 @@
   }
 
   function onPointerDown(ev) {
-    window.MMCAudio.unlock();
+    unlockAudio();
     canvas.setPointerCapture(ev.pointerId);
     state.pointers.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
     if (state.pointers.size === 1) {
@@ -640,23 +917,43 @@
     if (state.pointers.size === 0) state.drag = null;
   }
 
+  function unlockAudio() {
+    if (window.MMCAudio) window.MMCAudio.unlock();
+  }
+
+  function syncMuteButton() {
+    const muted = window.MMCAudio.isMuted();
+    ui.muteBtn.textContent = muted ? "MUTED" : "♪";
+    ui.muteBtn.classList.toggle("muted", muted);
+    ui.muteBtn.setAttribute("aria-label", muted ? "Unmute" : "Mute");
+    ui.muteBtn.setAttribute("aria-pressed", muted ? "true" : "false");
+  }
+
   ui.hostBtn.addEventListener("click", () => {
-    window.MMCAudio.unlock();
+    unlockAudio();
     const name = callsign();
     if (name.length < 2) return showError("Enter a callsign first.");
     localStorage.setItem("mmc-callsign", name);
     send({ type: "host", callsign: name });
   });
   ui.leaveBtn.addEventListener("click", () => send({ type: "leave" }));
-  ui.startBtn.addEventListener("click", () => send({ type: "start" }));
-  ui.catchUpBtn.addEventListener("click", () => {
-    if (!state.lobby) return;
-    send({ type: "settings", catchUp: !state.lobby.settings.catchUp });
+  ui.startBtn.addEventListener("click", () => {
+    unlockAudio();
+    send({ type: "start" });
   });
   ui.muteBtn.addEventListener("click", () => {
-    const next = !window.MMCAudio.isMuted();
-    window.MMCAudio.setMuted(next);
-    ui.muteBtn.textContent = next ? "×" : "♪";
+    unlockAudio();
+    window.MMCAudio.setMuted(!window.MMCAudio.isMuted());
+    syncMuteButton();
+  });
+  ui.upgradeRow.addEventListener("click", (ev) => {
+    const btn = ev.target.closest("[data-upgrade-id]");
+    if (!btn || btn.disabled) return;
+    unlockAudio();
+    send({ type: "research", upgradeId: btn.dataset.upgradeId });
+  });
+  ["pointerdown", "touchstart", "click"].forEach((type) => {
+    document.addEventListener(type, unlockAudio, { capture: true, passive: true });
   });
   ui.zoomBtn.addEventListener("click", () => {
     if (state.overview) focusDefense();

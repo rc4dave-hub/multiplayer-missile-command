@@ -320,6 +320,21 @@ button {
   color: var(--muted);
 }
 
+.upgrade:disabled,
+.upgrade.maxed {
+  opacity: 0.55;
+}
+
+.upgrade.ready {
+  border-color: var(--accent);
+  box-shadow: 0 0 12px rgba(60, 240, 255, 0.16);
+}
+
+.icon.muted {
+  color: var(--danger);
+  border-color: var(--danger);
+}
+
 .enemy-research {
   margin-top: 6px;
   color: var(--muted);
@@ -356,7 +371,8 @@ button {
   }
 
   .upgrade small {
-    display: none;
+    display: block;
+    font-size: 10px;
   }
 
   .research-head {

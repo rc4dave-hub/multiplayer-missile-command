@@ -50,23 +50,12 @@ function emptyResearch() {
   };
 }
 
-function upgradeCost(player, match, upgradeId) {
-  const tier = player.research[upgradeId] || 0;
+function upgradeCost(player, upgradeId) {
+  const research = player && player.research ? player.research : {};
+  const tier = research[upgradeId] || 0;
   if (tier >= 3) return Infinity;
-  let cost = C.UPGRADE_COSTS[tier];
-  if (match.settings.catchUp && isLastPlace(match, player.id)) {
-    cost = Math.max(1, cost - 1);
-  }
-  return cost;
-}
-
-function isLastPlace(match, playerId) {
-  const scores = match.players.map((p) => p.score);
-  const min = Math.min(...scores);
-  const player = match.players.find((p) => p.id === playerId);
-  if (!player) return false;
-  const leaders = match.players.filter((p) => p.score > min);
-  return leaders.length > 0 && player.score === min;
+  const cost = C.UPGRADE_COSTS[tier];
+  return Number.isFinite(cost) ? cost : Infinity;
 }
 
 function offenseSpeed(player) {
@@ -211,7 +200,6 @@ function createMatch(seats, settings) {
     researchClock: 0,
     settings: {
       scoreGoal: settings.scoreGoal,
-      catchUp: !!settings.catchUp,
     },
     players: seats.map((seat, i) => createPlayer(seat, i, count)),
     missiles: [],
@@ -254,9 +242,7 @@ function pushEvent(match, event) {
 
 function awardResearch(match) {
   for (const player of match.players) {
-    let gain = 1;
-    if (match.settings.catchUp && isLastPlace(match, player.id)) gain += 1;
-    player.researchPoints += gain;
+    player.researchPoints += 1;
   }
   pushEvent(match, { type: "research" });
 }
@@ -411,7 +397,7 @@ function buyResearch(match, playerId, upgradeId) {
   if (!C.UPGRADES[upgradeId]) return { ok: false, reason: "unknown" };
   const player = match.players.find((p) => p.id === playerId);
   if (!player) return { ok: false, reason: "missing" };
-  const cost = upgradeCost(player, match, upgradeId);
+  const cost = upgradeCost(player, upgradeId);
   if (!Number.isFinite(cost)) return { ok: false, reason: "maxed" };
   if (player.researchPoints < cost) return { ok: false, reason: "cost" };
   player.researchPoints -= cost;
@@ -586,7 +572,6 @@ function snapshot(match, viewerId) {
     banner: match.banner,
     ringRadius: match.ringRadius,
     scoreGoal: match.settings.scoreGoal,
-    catchUp: match.settings.catchUp,
     winnerIds: match.winnerIds,
     players: match.players.map((p) => ({
       id: p.id,
@@ -609,7 +594,6 @@ function snapshot(match, viewerId) {
         alive: s.alive,
         reload: p.id === viewerId ? s.reload : undefined,
       })),
-      lastPlace: match.settings.catchUp && isLastPlace(match, p.id),
     })),
     missiles: match.missiles.map((m) => ({
       id: m.id,
@@ -663,7 +647,6 @@ module.exports = {
   serializeSeats,
   pointInDome,
   upgradeCost,
-  isLastPlace,
   livingPlayers,
   ringRadius,
   domeRadius,
