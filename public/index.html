@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover"
+    />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="theme-color" content="#05070d" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <title>Multiplayer Missile Command</title>
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="icon" href="/icons/icon-192.png" />
+    <link rel="apple-touch-icon" href="/icons/icon-192.png" />
+    <link rel="stylesheet" href="/css/app.css" />
+  </head>
+  <body>
+    <div id="app">
+      <canvas id="game"></canvas>
+
+      <section id="lobby" class="panel">
+        <div class="brand">
+          <p class="eyebrow">LAN + ONLINE</p>
+          <h1>Multiplayer<br />Missile Command</h1>
+          <p class="tag">Tap to defend. Tap again to strike. Last cities standing.</p>
+        </div>
+
+        <label class="field">
+          <span>Callsign</span>
+          <input id="callsign" maxlength="16" autocomplete="off" spellcheck="false" placeholder="NOVA" />
+        </label>
+
+        <button id="hostBtn" class="primary" type="button">Host Game</button>
+
+        <div class="hosts-head">
+          <h2>Beacon / Local Hosts</h2>
+          <span id="hostCount">scanning…</span>
+        </div>
+        <div id="hostList" class="host-list"></div>
+        <p id="lobbyError" class="error" hidden></p>
+      </section>
+
+      <section id="ready" class="panel hidden">
+        <div class="ready-top">
+          <button id="leaveBtn" class="ghost" type="button">Leave</button>
+          <h2 id="readyTitle">Lobby</h2>
+          <span id="readyRole"></span>
+        </div>
+        <ul id="seatList" class="seats"></ul>
+
+        <div id="hostSettings" class="settings hidden">
+          <div class="setting">
+            <span>Score Goal</span>
+            <div id="goalRow" class="chips"></div>
+          </div>
+          <div class="setting row">
+            <span>Catch-Up Research</span>
+            <button id="catchUpBtn" class="toggle" type="button">ON</button>
+          </div>
+          <div class="setting">
+            <span>Add AI Bots</span>
+            <div id="botRow" class="chips"></div>
+          </div>
+          <button id="startBtn" class="primary" type="button">Start Match</button>
+        </div>
+        <p id="waitHost" class="hint hidden">Waiting for the host to start…</p>
+      </section>
+
+      <div id="hud" class="hidden">
+        <div class="topbar">
+          <div id="scoreStrip" class="scores"></div>
+          <div class="meta">
+            <span id="roundLabel">R1</span>
+            <span id="timerLabel">4:00</span>
+            <button id="muteBtn" class="icon" type="button" aria-label="Mute">♪</button>
+          </div>
+        </div>
+        <div class="side">
+          <button id="zoomBtn" class="icon wide" type="button">OVERVIEW</button>
+          <div id="ammoLabel" class="ammo">DEF 28</div>
+        </div>
+        <div id="banner" class="banner hidden">LAST TWO PLAYERS</div>
+        <div id="research" class="research">
+          <div class="research-head">
+            <strong>Research</strong>
+            <span id="rpLabel">0 RP</span>
+          </div>
+          <div id="upgradeRow" class="upgrades"></div>
+          <div id="enemyResearch" class="enemy-research"></div>
+        </div>
+        <div id="overlayMsg" class="overlay-msg hidden"></div>
+      </div>
+    </div>
+    <script src="/shared/constants.js"></script>
+    <script src="/js/audio.js"></script>
+    <script src="/js/main.js"></script>
+  </body>
+</html>

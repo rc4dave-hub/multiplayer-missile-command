@@ -1,0 +1,21 @@
+{
+  "name": "multiplayer-missile-command",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Mobile-first real-time multiplayer Missile Command with LAN beacon discovery",
+  "main": "server/index.js",
+  "type": "commonjs",
+  "scripts": {
+    "start": "node server/index.js",
+    "dev": "node server/index.js",
+    "test": "node --test test/*.test.js",
+    "icons": "node scripts/generate-icons.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "multicast-dns": "^7.2.5",
+    "ws": "^8.18.3"
+  }
+}
