@@ -56,7 +56,6 @@ function lobbySummary(lobby) {
     maxPlayers: C.MAX_PLAYERS,
     phase: lobby.phase,
     scoreGoal: lobby.settings.scoreGoal,
-    catchUp: lobby.settings.catchUp,
     remote: false,
   };
 }
@@ -154,7 +153,6 @@ function createLobby(hostClient, callsign) {
     bots: 1,
     settings: {
       scoreGoal: C.DEFAULT_SCORE_GOAL,
-      catchUp: true,
     },
     players: [player],
     match: null,
@@ -381,7 +379,6 @@ function handleMessage(client, raw) {
   if (type === "settings") {
     if (client.playerId !== lobby.hostId || lobby.phase !== "lobby") return;
     if (C.SCORE_GOALS.includes(Number(msg.scoreGoal))) lobby.settings.scoreGoal = Number(msg.scoreGoal);
-    if (typeof msg.catchUp === "boolean") lobby.settings.catchUp = msg.catchUp;
     if (Number.isFinite(Number(msg.bots))) lobby.bots = Math.max(0, Math.min(7, Number(msg.bots)));
     syncBots(lobby);
     broadcastLobby(lobby);

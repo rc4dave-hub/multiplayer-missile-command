@@ -15,7 +15,7 @@ function seats(n) {
 }
 
 function settings() {
-  return { scoreGoal: 1500, catchUp: true, round: 1 };
+  return { scoreGoal: 1500, round: 1 };
 }
 
 function simulate(match, seconds) {
@@ -98,17 +98,53 @@ describe("combat and scoring", () => {
   });
 });
 
-describe("research and catch-up", () => {
-  it("costs 1/2/3 and discounts last place when enabled", () => {
+describe("research upgrades", () => {
+  function buyThroughTiers(match, playerId, upgradeId) {
+    const player = match.players.find((p) => p.id === playerId);
+    const costs = [1, 2, 3];
+    for (let tier = 0; tier < 3; tier += 1) {
+      player.researchPoints = costs[tier];
+      assert.equal(game.upgradeCost(player, upgradeId), costs[tier]);
+      const bought = game.buyResearch(match, playerId, upgradeId);
+      assert.equal(bought.ok, true);
+      assert.equal(player.research[upgradeId], tier + 1);
+      assert.equal(player.researchPoints, 0);
+    }
+    player.researchPoints = 9;
+    const maxed = game.buyResearch(match, playerId, upgradeId);
+    assert.equal(maxed.ok, false);
+    assert.equal(maxed.reason, "maxed");
+    assert.equal(player.research[upgradeId], 3);
+  }
+
+  it("upgrades offense branches through levels 1, 2, and 3", () => {
     const match = game.createMatch(seats(2), settings());
-    match.players[0].score = 200;
-    match.players[1].score = 10;
-    match.players[1].researchPoints = 3;
-    assert.equal(game.upgradeCost(match.players[1], match, "fasterMissiles"), 1);
-    const bought = game.buyResearch(match, "P2", "fasterMissiles");
-    assert.equal(bought.ok, true);
-    assert.equal(match.players[1].research.fasterMissiles, 1);
-    assert.equal(game.upgradeCost(match.players[1], match, "fasterMissiles"), 1);
+    buyThroughTiers(match, "P1", "fasterMissiles");
+    buyThroughTiers(match, "P1", "stealthMissiles");
+  });
+
+  it("upgrades defense branches through levels 1, 2, and 3", () => {
+    const match = game.createMatch(seats(2), settings());
+    buyThroughTiers(match, "P1", "fasterTurret");
+    buyThroughTiers(match, "P1", "widerBlast");
+  });
+
+  it("refuses the next tier until the player can pay 1 then 2 then 3", () => {
+    const match = game.createMatch(seats(2), settings());
+    const player = match.players[0];
+    player.researchPoints = 1;
+    assert.equal(game.buyResearch(match, "P1", "fasterMissiles").ok, true);
+    player.researchPoints = 1;
+    const blocked = game.buyResearch(match, "P1", "fasterMissiles");
+    assert.equal(blocked.ok, false);
+    assert.equal(blocked.reason, "cost");
+    assert.equal(player.research.fasterMissiles, 1);
+    player.researchPoints = 2;
+    assert.equal(game.buyResearch(match, "P1", "fasterMissiles").ok, true);
+    assert.equal(player.research.fasterMissiles, 2);
+    player.researchPoints = 3;
+    assert.equal(game.buyResearch(match, "P1", "fasterMissiles").ok, true);
+    assert.equal(player.research.fasterMissiles, 3);
   });
 
   it("hides enemy research in round 1 and reveals it in round 2", () => {

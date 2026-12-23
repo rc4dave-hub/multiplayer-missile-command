@@ -1,4 +1,4 @@
-const CACHE = "mmc-v3";
+const CACHE = "mmc-v4";
 const SHELL = [
   "/",
   "/index.html",
