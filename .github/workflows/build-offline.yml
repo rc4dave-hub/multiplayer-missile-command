@@ -69,10 +69,7 @@ jobs:
           java-version: 17
       - uses: android-actions/setup-android@v3
         with:
-          packages: |
-            platform-tools
-            platforms;android-34
-            build-tools;34.0.0
+          packages: "platform-tools, platforms;android-34, build-tools;34.0.0"
       - run: npm ci
       - run: npm test
       - run: npm run cap:sync
