@@ -9,12 +9,12 @@
   "scripts": {
     "start": "node scripts/bundle-web.js && node server/index.js",
     "dev": "npm start",
-    "test": "node --test test/*.test.js",
+    "test": "node --test",
     "icons": "node scripts/generate-icons.js",
     "bundle": "node scripts/generate-icons.js && node scripts/bundle-web.js",
     "electron": "npm run bundle && electron .",
-    "dist:linux": "npm run bundle && electron-builder --linux AppImage",
-    "dist:win": "npm run bundle && electron-builder --win portable",
+    "dist:linux": "npm run bundle && electron-builder --linux AppImage --publish never",
+    "dist:win": "npm run bundle && electron-builder --win portable --publish never",
     "cap:sync": "npm run bundle && cap sync android",
     "android:debug": "npm run cap:sync && cd android && ./gradlew assembleDebug"
   },
