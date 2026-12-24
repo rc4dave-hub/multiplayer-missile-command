@@ -200,7 +200,7 @@
     if (!hosts.length) {
       const empty = document.createElement("div");
       empty.className = "host-card";
-      empty.innerHTML = "<span><strong>No hosted games</strong><small>Host a game or wait for a beacon.</small></span>";
+      empty.innerHTML = "<span><strong>No hosted games</strong><small>Host a game on this server to get started.</small></span>";
       ui.hostList.appendChild(empty);
       return;
     }
@@ -208,7 +208,7 @@
       const btn = document.createElement("button");
       btn.className = "host-card";
       btn.type = "button";
-      btn.innerHTML = `<span><strong>${escapeHtml(host.name)}</strong><small>${host.players}/${host.maxPlayers} · ${host.phase}${host.remote ? " · LAN" : ""}</small></span><span>JOIN</span>`;
+      btn.innerHTML = `<span><strong>${escapeHtml(host.name)}</strong><small>${host.players}/${host.maxPlayers} · ${host.phase}</small></span><span>JOIN</span>`;
       btn.addEventListener("click", () => joinHost(host));
       ui.hostList.appendChild(btn);
     }
@@ -219,10 +219,6 @@
     const name = callsign();
     if (name.length < 2) return showError("Enter a callsign first.");
     localStorage.setItem("mmc-callsign", name);
-    if (host.remote && host.origin && !host.origin.includes(location.host)) {
-      location.href = `${host.origin}/?join=${encodeURIComponent(host.lobbyId)}`;
-      return;
-    }
     send({ type: "join", lobbyId: host.lobbyId, callsign: name });
   }
 
