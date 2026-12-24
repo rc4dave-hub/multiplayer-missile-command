@@ -11,6 +11,10 @@
     hostBtn: document.getElementById("hostBtn"),
     hostList: document.getElementById("hostList"),
     hostCount: document.getElementById("hostCount"),
+    listenStatus: document.getElementById("listenStatus"),
+    manualIp: document.getElementById("manualIp"),
+    manualPort: document.getElementById("manualPort"),
+    manualJoinBtn: document.getElementById("manualJoinBtn"),
     lobbyError: document.getElementById("lobbyError"),
     leaveBtn: document.getElementById("leaveBtn"),
     readyTitle: document.getElementById("readyTitle"),
@@ -34,8 +38,8 @@
     overlayMsg: document.getElementById("overlayMsg"),
   };
 
+  const lan = window.MMCLan.createBridge();
   const state = {
-    ws: null,
     connected: false,
     hosts: [],
     lobby: null,
@@ -61,13 +65,8 @@
   const savedCallsign = localStorage.getItem("mmc-callsign");
   if (savedCallsign) ui.callsign.value = savedCallsign;
 
-  function wsUrl() {
-    const proto = location.protocol === "https:" ? "wss" : "ws";
-    return `${proto}://${location.host}/ws`;
-  }
-
   function send(msg) {
-    if (state.ws && state.ws.readyState === 1) state.ws.send(JSON.stringify(msg));
+    lan.send(msg);
   }
 
   function callsign() {
@@ -79,29 +78,22 @@
     ui.lobbyError.textContent = text || "";
   }
 
-  function connect() {
-    if (state.ws && (state.ws.readyState === 0 || state.ws.readyState === 1)) return;
-    const ws = new WebSocket(wsUrl());
-    state.ws = ws;
-    ws.addEventListener("open", () => {
+  async function connect() {
+    lan.onMessage(onMessage);
+    lan.onHosts((hosts) => {
+      if (lan.platform === "node") return;
+      state.hosts = hosts || [];
+      renderHosts();
+    });
+    lan.onStatus((text) => {
+      if (ui.listenStatus) ui.listenStatus.textContent = text || "Listening for Wi-Fi hosts…";
+    });
+    try {
+      await lan.startDiscovery();
       state.connected = true;
-      send({ type: "hello", callsign: callsign() });
-      const joinId = new URLSearchParams(location.search).get("join");
-      if (joinId && callsign().length >= 2) send({ type: "join", lobbyId: joinId, callsign: callsign() });
-    });
-    ws.addEventListener("message", (ev) => {
-      let msg;
-      try {
-        msg = JSON.parse(ev.data);
-      } catch (_) {
-        return;
-      }
-      onMessage(msg);
-    });
-    ws.addEventListener("close", () => {
-      state.connected = false;
-      setTimeout(connect, 800);
-    });
+    } catch (err) {
+      showError(err.message || "Could not start Wi-Fi discovery.");
+    }
   }
 
   function onMessage(msg) {
@@ -196,11 +188,11 @@
   function renderHosts() {
     ui.hostList.innerHTML = "";
     const hosts = state.hosts || [];
-    ui.hostCount.textContent = hosts.length ? `${hosts.length} live` : "none yet";
+    ui.hostCount.textContent = hosts.length ? `${hosts.length} live` : "listening…";
     if (!hosts.length) {
       const empty = document.createElement("div");
       empty.className = "host-card";
-      empty.innerHTML = "<span><strong>No hosted games</strong><small>Host a game on this server to get started.</small></span>";
+      empty.innerHTML = "<span><strong>No Wi-Fi hosts yet</strong><small>Host a game or wait for a nearby beacon.</small></span>";
       ui.hostList.appendChild(empty);
       return;
     }
@@ -208,18 +200,23 @@
       const btn = document.createElement("button");
       btn.className = "host-card";
       btn.type = "button";
-      btn.innerHTML = `<span><strong>${escapeHtml(host.name)}</strong><small>${host.players}/${host.maxPlayers} · ${host.phase}</small></span><span>JOIN</span>`;
+      const where = host.address ? ` · ${host.address}` : "";
+      btn.innerHTML = `<span><strong>${escapeHtml(host.name || host.hostName)}</strong><small>${host.players}/${host.maxPlayers} · ${host.phase || host.status}${where}</small></span><span>JOIN</span>`;
       btn.addEventListener("click", () => joinHost(host));
       ui.hostList.appendChild(btn);
     }
   }
 
-  function joinHost(host) {
+  async function joinHost(host) {
     unlockAudio();
     const name = callsign();
     if (name.length < 2) return showError("Enter a callsign first.");
     localStorage.setItem("mmc-callsign", name);
-    send({ type: "join", lobbyId: host.lobbyId, callsign: name });
+    try {
+      await lan.joinHost(host, name);
+    } catch (err) {
+      showError(err.message || "Could not join that host.");
+    }
   }
 
   function renderReady() {
@@ -954,14 +951,51 @@
     ui.muteBtn.setAttribute("aria-pressed", muted ? "true" : "false");
   }
 
-  ui.hostBtn.addEventListener("click", () => {
+  ui.hostBtn.addEventListener("click", async () => {
     unlockAudio();
     const name = callsign();
     if (name.length < 2) return showError("Enter a callsign first.");
     localStorage.setItem("mmc-callsign", name);
-    send({ type: "host", callsign: name });
+    try {
+      await lan.hostGame(name);
+    } catch (err) {
+      showError(err.message || "Could not host a game.");
+    }
   });
-  ui.leaveBtn.addEventListener("click", () => send({ type: "leave" }));
+  ui.leaveBtn.addEventListener("click", async () => {
+    try {
+      await lan.leave();
+    } catch (_) {
+      send({ type: "leave" });
+    }
+    state.lobby = null;
+    state.snapshot = null;
+    state.view = "lobby";
+    state._camInit = false;
+    syncViews();
+    if (lan.platform === "node") {
+      try {
+        await lan.startDiscovery();
+      } catch (_) {
+        /* rediscovery is best-effort */
+      }
+    }
+  });
+  if (ui.manualJoinBtn) {
+    ui.manualJoinBtn.addEventListener("click", async () => {
+      unlockAudio();
+      const name = callsign();
+      if (name.length < 2) return showError("Enter a callsign first.");
+      const ip = (ui.manualIp && ui.manualIp.value.trim()) || "";
+      if (!ip) return showError("Enter the host LAN IP.");
+      localStorage.setItem("mmc-callsign", name);
+      try {
+        await lan.joinManual(ip, ui.manualPort && ui.manualPort.value, name);
+      } catch (err) {
+        showError(err.message || "Could not join that LAN IP.");
+      }
+    });
+  }
   ui.startBtn.addEventListener("click", () => {
     unlockAudio();
     send({ type: "start" });
@@ -1015,13 +1049,15 @@
     { passive: false }
   );
 
-  if ("serviceWorker" in navigator) {
-    navigator.serviceWorker.register("/sw.js").catch(() => {});
+  if ("serviceWorker" in navigator && /^https?:$/.test(location.protocol) && !window.mmcDesktop && !(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform())) {
+    navigator.serviceWorker.register("sw.js").catch(() => {});
   }
 
   resize();
   connect();
   syncViews();
   requestAnimationFrame(frame);
-  setInterval(() => send({ type: "list" }), 2000);
+  setInterval(() => {
+    if (lan.platform === "node") send({ type: "list" });
+  }, 2000);
 })();

@@ -1,30 +1,68 @@
-# Multiplayer Missile Command
+# Multiplayer Missile Command (off-line)
 
-Mobile-first real-time multiplayer Missile Command. Open the hosted server, host a match or join an open game, and fight across a scaling ring of cities, launchers, and defensive domes.
+Standalone local Wi-Fi multiplayer Missile Command. Host a match on Linux, Windows, or Android, let nearby devices discover the lobby over UDP, and play with no internet connection.
 
-See [SPEC.md](./SPEC.md) for the full design and hosting instructions.
+See [SPEC.md](./SPEC.md) for the design, LAN protocol, and packaging details.
 
-`main` is for direct hosted play, such as TrueNAS. Standalone local-LAN discovery is planned for a future branch.
+`main` stays on hosted play. This `off-line` branch is the internet-free LAN build.
 
-## Stealth Missiles
+## Play on local Wi-Fi
 
-The firing player always sees their own stealth shot, drawn translucent so the path stays readable. Other players see:
+1. Connect every device to the same Wi-Fi router. The router does not need an internet uplink.
+2. Open the app and enter a callsign.
+3. One player taps **Host Game**. That device beacons on UDP port `41234` about once a second.
+4. Other players leave the lobby listening. Nearby hosts appear under **Wi-Fi Hosts**. Tap a host to join over `ws://<host-lan-ip>:8788/ws`.
+5. If a router blocks UDP broadcast, open **Manual LAN IP**, enter the host address, and join.
 
-- **Level 0:** full warhead and trail
-- **Level 1:** a brief fading launch tail, then no trail in open space; the missile and a short terminal trail appear once it enters a defensive dome
-- **Level 2:** a shorter launch flash, then faint periodic blips until the missile enters a defensive dome
-- **Level 3:** invisible outside a player's dome, including no blips; the missile appears only after it crosses that dome boundary
+Linux, Windows, and Android can host or join each other.
 
-Dome entry uses the same arc and radius check as defensive turret fire.
+## Desktop: Linux AppImage and Windows portable `.exe`
 
-## Run
+```bash
+npm install
+npm test
+npm run dist:linux   # dist/*.AppImage
+npm run dist:win     # dist/*.exe  (run on Windows)
+```
+
+Run the AppImage:
+
+```bash
+chmod +x dist/*.AppImage
+./dist/*.AppImage
+```
+
+On Windows, start the portable `.exe`. No installer is required.
+
+For a local Electron session without packaging:
+
+```bash
+npm run electron
+```
+
+Allow UDP `41234` and TCP `8788` on the host firewall if discovery or joining fails.
+
+## Android APK
+
+```bash
+npm install
+npm run cap:sync
+cd android
+./gradlew assembleDebug
+```
+
+The debug APK is written to `android/app/build/outputs/apk/debug/app-debug.apk`. It is signed with the standard Android debug keystore, so phones can install it after **Install unknown apps** is enabled. Android can host and join.
+
+GitHub Releases on this branch also publish `multiplayer-missile-command-offline-android.apk` together with the Linux AppImage and Windows portable `.exe`.
+
+## Node development server
 
 ```bash
 npm install
 npm start
 ```
 
-Open `http://localhost:8787`. Other devices open the same server URL, for example `http://<host>:8787` or the published HTTPS address.
+Open `http://localhost:8788`. Other devices on the LAN can open `http://<host-lan-ip>:8788` while that process is running.
 
 ## Test
 

@@ -1,6 +1,20 @@
-"use strict";
+(function (root, factory) {
+  const gameApi =
+    (typeof module === "object" && module.exports && typeof require === "function"
+      ? require("./game")
+      : null) || (root && root.MMCGame);
+  const api = factory(gameApi);
+  if (typeof module === "object" && module.exports) module.exports = api;
+  if (root) root.MMCBots = api;
+})(typeof globalThis !== "undefined" ? globalThis : this, function (gameApi) {
+  "use strict";
 
-const { pointInDome, livingPlayers } = require("./game");
+  const pointInDome = function (player, x, y) {
+    return gameApi.pointInDome(player, x, y);
+  };
+  const livingPlayers = function (match) {
+    return gameApi.livingPlayers(match);
+  };
 
 function pick(arr) {
   return arr[Math.floor(Math.random() * arr.length)];
@@ -104,4 +118,5 @@ function thinkBots(match, api) {
   }
 }
 
-module.exports = { thinkBots };
+return { thinkBots };
+});

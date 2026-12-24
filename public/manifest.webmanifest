@@ -1,21 +1,21 @@
 {
   "name": "Multiplayer Missile Command",
   "short_name": "MMC",
-  "description": "Real-time multiplayer Missile Command for hosted play",
-  "start_url": "/",
+  "description": "Local Wi-Fi multiplayer Missile Command with no internet connection",
+  "start_url": "./",
   "display": "standalone",
   "orientation": "any",
   "background_color": "#05070d",
   "theme_color": "#05070d",
   "icons": [
     {
-      "src": "/icons/icon-192.png",
+      "src": "icons/icon-192.png",
       "sizes": "192x192",
       "type": "image/png",
       "purpose": "any maskable"
     },
     {
-      "src": "/icons/icon-512.png",
+      "src": "icons/icon-512.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "any maskable"

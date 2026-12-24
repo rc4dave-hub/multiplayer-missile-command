@@ -1,23 +1,21 @@
-# Multiplayer Missile Command — Design Specification
+# Multiplayer Missile Command — Off-line LAN Specification
 
-Mobile-first, real-time multiplayer Missile Command. Every threat is fired by a player or a lobby bot. The Node.js server is authoritative. Clients render a full-viewport canvas, speak WebSocket, and install as a PWA.
+Standalone, real-time multiplayer Missile Command for local Wi-Fi. Every threat is fired by a player or a lobby bot. The host device is authoritative. Clients render a full-viewport canvas and speak WebSocket. Linux AppImage, Windows portable `.exe`, and Android APK share one LAN protocol and need no internet connection.
 
 ## 1. Platform, lobby, and hosting
 
-`main` is for direct hosted play. Players open the server that is serving the page (localhost, a published URL, or TrueNAS) and join games on that same server. Standalone local-LAN discovery is planned for a future branch.
+This branch removes hosted/online deployment. Devices discover each other on the local Wi-Fi network.
 
 ### Client
 - Full-viewport HTML5 Canvas, mobile-first touch UI.
 - No browser bounce or page scroll. Crisp on phones and desktops (`devicePixelRatio` aware).
-- Installable PWA (`manifest.webmanifest` + service worker).
+- Packaged as Electron on desktop and Capacitor on Android. A Node development server can still serve the same UI on the LAN.
 
 ### Pre-match lobby
 1. Player enters a callsign (2–16 characters).
-2. **Host Game** creates a lobby on the connected server.
-3. **Open Games** lists live hosted games on this server. Tap a game to join. Room codes are not used.
-
-### Hosted / published play
-Every open lobby on the connected server appears over WebSockets. Phones and browsers join with one tap after opening that server’s HTTP or HTTPS URL.
+2. **Host Game** starts a local authoritative server on port `8788` (or the next free port) and begins UDP beaconing.
+3. **Wi-Fi Hosts** lists live beacons. Tap a host to join. Room codes are not used.
+4. **Manual LAN IP** is a collapsed fallback when a router blocks UDP broadcast.
 
 ### Host settings
 | Setting | Values | Default |
@@ -111,47 +109,81 @@ Other players’ research picks stay hidden through **Round 1** and are revealed
 - Web Audio API synth-arcade mix: launches, interceptions, city impacts, tense underscore.
 - Underscore swells as players are eliminated and drops to a low drone when one player remains, until the next round.
 - Audio unlocks on the first tap. Mute button is always available.
+- All fonts, scripts, and assets are local. The packaged apps make no internet requests.
 
 ## 7. Authority and networking
 
-- Server ticks simulation at 30 Hz and broadcasts snapshots at 15 Hz.
-- Clients send fire taps in world coordinates and research purchases. The server decides defense vs offense, ammo, reloads, hits, score, and elimination.
-- Snapshots are per player. A Level 3 stealth missile is left out of another player's snapshot until it enters that player's defensive dome. The owner still receives their own missile. Collision and intercept checks still use the full server missile list.
+- The host ticks simulation at 30 Hz and broadcasts snapshots at 15 Hz.
+- Clients send fire taps in world coordinates and research purchases. The host decides defense vs offense, ammo, reloads, hits, score, and elimination.
+- Snapshots are per player. A Level 3 stealth missile is left out of another player's snapshot until it enters that player's defensive dome. The owner still receives their own missile. Collision and intercept checks still use the full host missile list.
 - Disconnects during a match convert that seat to AI so the round can finish.
-- Multiple concurrent lobbies can run on one server.
+- `server/game.js`, `server/bots.js`, and `server/room.js` are runtime-agnostic UMD modules so the same `GameRoom` runs in Node/Electron and in the Android WebView.
 
-## 8. Hosting instructions
+### UDP LAN beacon
+While hosting, the host broadcasts a JSON packet every ~1s to the local subnet broadcast address and `255.255.255.255:41234`:
 
-Requirements: Node.js 18+.
+```json
+{ "type": "mmc-host", "id": "...", "hostName": "NOVA", "port": 8788, "players": 2, "maxPlayers": 8, "targetScore": 1500, "status": "lobby", "ts": 0 }
+```
 
+Joiners listen on UDP `41234`, take the sender IPv4 from the packet remote address, expire hosts after ~4.5s, and show a live list.
+
+### Game transport
+Joiners connect to `ws://<host-lan-ip>:<port>/ws` (default `8788`) using the existing authoritative message protocol (`hello`, `host`, `join`, `settings`, `start`, `fire`, `research`, `state`).
+
+Desktop hosts run the Node HTTP/WebSocket server inside Electron. Android hosts run `LanMultiplayerPlugin` with Java-WebSocket and bridge sockets to the WebView `GameRoom`.
+
+## 8. Build and run
+
+### Linux AppImage
 ```bash
 npm install
-npm start
+npm run dist:linux
+chmod +x dist/*.AppImage
+./dist/*.AppImage
 ```
 
-The server listens on `0.0.0.0:8787` unless `PORT` is set. TrueNAS uses port `8788` as documented in `truenas.yaml`.
+### Windows portable `.exe`
+```bash
+npm install
+npm run dist:win
+```
+Start the generated portable executable. No installer is used.
 
-1. Start the server on the machine or container that will host play.
-2. Allow inbound **TCP** on the HTTP/WebSocket port (`8787` by default, `8788` on TrueNAS).
-3. On each phone or laptop, open the server URL, for example `http://<host>:8787` or the published HTTPS address.
-4. Enter a callsign. One player taps **Host Game**. Others tap that game in **Open Games**.
-5. Host sets score goal and bots, then taps **Start Match**.
+### Android APK
+```bash
+npm install
+npm run cap:sync
+cd android && ./gradlew assembleDebug
+```
+Install `android/app/build/outputs/apk/debug/app-debug.apk`.
 
-Optional environment variables:
-- `PORT` — HTTP/WebSocket port (default `8787`)
+### Local Wi-Fi session
+1. Put every device on the same Wi-Fi router. Internet is optional and unused.
+2. Host taps **Host Game**.
+3. Joiners wait for **Wi-Fi Hosts**, or enter the host LAN IP under **Manual LAN IP**.
+4. Allow UDP `41234` and TCP `8788` if a desktop firewall prompts.
 
-## 9. Online play
+GitHub Actions workflow `.github/workflows/build-offline.yml` builds the AppImage, portable `.exe`, and signed debug APK. After those jobs succeed on `off-line`, `workflow_dispatch`, or a `v*-offline` tag, the workflow publishes a GitHub Release with:
 
-Open the published HTTPS URL. The open-games list is served over WebSockets, so several browsers can host and join without room codes. Players connect directly to the server hosting the page.
+- `multiplayer-missile-command-offline-android.apk`
+- `multiplayer-missile-command-offline-linux.AppImage`
+- `multiplayer-missile-command-offline-windows.exe`
 
-## 10. Project layout
+Branch builds update the `offline-latest` release. Tag builds publish that tag.
+
+## 9. Project layout
 
 ```
-SPEC.md                 This document
-server/index.js         HTTP, WebSocket, lobby, static + PWA
-server/game.js          Authoritative simulation
-server/bots.js          AI seats
-public/                 Canvas client, audio, PWA
-shared/constants.js     Shared rules and tuning
-test/sim.test.js        Simulation checks
+SPEC.md                      This document
+server/game.js               Authoritative simulation (runtime-agnostic)
+server/bots.js               AI seats (runtime-agnostic)
+server/room.js               GameRoom lobby + match loop
+server/beacon.js             Node UDP discovery
+server/index.js              Node LAN HTTP/WebSocket host
+electron/                    Desktop main + preload
+android/                     Capacitor project + LanMultiplayerPlugin
+public/                      Canvas client, LAN bridge, audio
+shared/                      Constants, UUID helper, beacon protocol
+test/                        Simulation and LAN checks
 ```

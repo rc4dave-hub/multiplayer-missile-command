@@ -1,0 +1,141 @@
+name: Build offline LAN apps
+
+on:
+  push:
+    branches:
+      - off-line
+      - "cursor/**"
+    tags:
+      - "v*-offline"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  linux-appimage:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: npm run dist:linux
+      - name: Name Linux AppImage
+        run: |
+          mkdir -p release-assets
+          cp dist/*.AppImage release-assets/multiplayer-missile-command-offline-linux.AppImage
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-appimage
+          path: release-assets/multiplayer-missile-command-offline-linux.AppImage
+
+  windows-portable:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: npm run dist:win
+      - name: Name Windows portable exe
+        shell: bash
+        run: |
+          mkdir -p release-assets
+          exe="$(ls dist/*.exe | head -n 1)"
+          cp "$exe" release-assets/multiplayer-missile-command-offline-windows.exe
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-portable
+          path: release-assets/multiplayer-missile-command-offline-windows.exe
+
+  android-apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: android-actions/setup-android@v3
+      - run: npm ci
+      - run: npm test
+      - run: npm run cap:sync
+      - name: Build signed debug APK
+        run: chmod +x android/gradlew && cd android && ./gradlew assembleDebug
+      - name: Verify debug APK signature
+        run: |
+          APK="android/app/build/outputs/apk/debug/app-debug.apk"
+          test -f "$APK"
+          BUILD_TOOLS="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1)"
+          "$BUILD_TOOLS/apksigner" verify --verbose --print-certs "$APK"
+          mkdir -p release-assets
+          cp "$APK" release-assets/multiplayer-missile-command-offline-android.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android-debug-apk
+          path: release-assets/multiplayer-missile-command-offline-android.apk
+
+  release:
+    if: github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/off-line' || (github.ref_type == 'tag' && endsWith(github.ref_name, '-offline'))
+    needs:
+      - linux-appimage
+      - windows-portable
+      - android-apk
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+          merge-multiple: true
+      - name: Confirm release assets
+        run: |
+          ls -lah release-assets
+          test -f release-assets/multiplayer-missile-command-offline-linux.AppImage
+          test -f release-assets/multiplayer-missile-command-offline-windows.exe
+          test -f release-assets/multiplayer-missile-command-offline-android.apk
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ "${{ github.ref_type }}" = "tag" ]; then
+            TAG="${{ github.ref_name }}"
+            TITLE="Multiplayer Missile Command ${TAG}"
+            PRERELEASE=""
+          else
+            TAG="offline-latest"
+            TITLE="Multiplayer Missile Command offline latest"
+            PRERELEASE="--prerelease"
+          fi
+          NOTES="$(cat <<'EOF'
+Offline local Wi-Fi builds. No internet connection is required to play.
+
+- Android APK: `multiplayer-missile-command-offline-android.apk`
+  Enable Install unknown apps, then install the APK.
+- Linux AppImage: `multiplayer-missile-command-offline-linux.AppImage`
+- Windows portable: `multiplayer-missile-command-offline-windows.exe`
+EOF
+)"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release delete "$TAG" --yes --cleanup-tag || true
+          fi
+          gh release create "$TAG" \
+            --title "$TITLE" \
+            --notes "$NOTES" \
+            --target "${{ github.sha }}" \
+            $PRERELEASE \
+            release-assets/multiplayer-missile-command-offline-linux.AppImage \
+            release-assets/multiplayer-missile-command-offline-windows.exe \
+            release-assets/multiplayer-missile-command-offline-android.apk
