@@ -93,7 +93,6 @@ jobs:
     needs:
       - linux-appimage
       - windows-portable
-      - android-apk
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -102,13 +101,12 @@ jobs:
         with:
           path: release-assets
           merge-multiple: true
-      - name: Confirm release assets
+      - name: Confirm desktop release assets
         run: |
           ls -lah release-assets
           test -f release-assets/multiplayer-missile-command-offline-linux.AppImage
           test -f release-assets/multiplayer-missile-command-offline-windows.exe
-          test -f release-assets/multiplayer-missile-command-offline-android.apk
-      - name: Publish GitHub Release
+      - name: Publish desktop GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -124,10 +122,9 @@ jobs:
           cat > /tmp/release-notes.md <<'EOF'
           Offline local Wi-Fi builds. No internet connection is required to play.
 
-          - Android APK: multiplayer-missile-command-offline-android.apk
-            Enable Install unknown apps, then install the APK.
           - Linux AppImage: multiplayer-missile-command-offline-linux.AppImage
           - Windows portable: multiplayer-missile-command-offline-windows.exe
+          - Android APK will be added after its build passes.
           EOF
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release delete "$TAG" --yes --cleanup-tag || true
@@ -138,5 +135,28 @@ jobs:
             --target "${{ github.sha }}" \
             $PRERELEASE \
             release-assets/multiplayer-missile-command-offline-linux.AppImage \
-            release-assets/multiplayer-missile-command-offline-windows.exe \
-            release-assets/multiplayer-missile-command-offline-android.apk
+            release-assets/multiplayer-missile-command-offline-windows.exe
+
+  release-android:
+    if: github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/off-line' || (github.ref_type == 'tag' && endsWith(github.ref_name, '-offline'))
+    needs:
+      - release
+      - android-apk
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: android-debug-apk
+          path: release-assets
+      - name: Add Android APK to desktop release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ "${{ github.ref_type }}" = "tag" ]; then
+            TAG="${{ github.ref_name }}"
+          else
+            TAG="offline-latest"
+          fi
+          gh release upload "$TAG" release-assets/multiplayer-missile-command-offline-android.apk --clobber
