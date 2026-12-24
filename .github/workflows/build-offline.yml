@@ -119,21 +119,20 @@ jobs:
             TITLE="Multiplayer Missile Command offline latest"
             PRERELEASE="--prerelease"
           fi
-          NOTES="$(cat <<'EOF'
-Offline local Wi-Fi builds. No internet connection is required to play.
+          cat > /tmp/release-notes.md <<'EOF'
+          Offline local Wi-Fi builds. No internet connection is required to play.
 
-- Android APK: `multiplayer-missile-command-offline-android.apk`
-  Enable Install unknown apps, then install the APK.
-- Linux AppImage: `multiplayer-missile-command-offline-linux.AppImage`
-- Windows portable: `multiplayer-missile-command-offline-windows.exe`
-EOF
-)"
+          - Android APK: multiplayer-missile-command-offline-android.apk
+            Enable Install unknown apps, then install the APK.
+          - Linux AppImage: multiplayer-missile-command-offline-linux.AppImage
+          - Windows portable: multiplayer-missile-command-offline-windows.exe
+          EOF
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release delete "$TAG" --yes --cleanup-tag || true
           fi
           gh release create "$TAG" \
             --title "$TITLE" \
-            --notes "$NOTES" \
+            --notes-file /tmp/release-notes.md \
             --target "${{ github.sha }}" \
             $PRERELEASE \
             release-assets/multiplayer-missile-command-offline-linux.AppImage \
