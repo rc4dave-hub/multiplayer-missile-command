@@ -152,20 +152,33 @@ function makeStructures(player, count) {
   return structures;
 }
 
-function angleDelta(a, b) {
-  let d = a - b;
-  while (d > Math.PI) d -= Math.PI * 2;
-  while (d < -Math.PI) d += Math.PI * 2;
-  return d;
+function pointInDome(player, x, y) {
+  return C.pointInDome(player, x, y);
 }
 
-function pointInDome(player, x, y) {
-  if (!player.dome) return false;
-  const dx = x - player.dome.x;
-  const dy = y - player.dome.y;
-  if (Math.hypot(dx, dy) > player.dome.radius) return false;
-  const pointAngle = Math.atan2(y, x);
-  return Math.abs(angleDelta(pointAngle, player.angle)) <= player.dome.halfAngle;
+function missileVisibility(match, missile, viewerId) {
+  const viewer = match.players.find((p) => p.id === viewerId) || null;
+  return C.stealthView(missile, viewerId, viewer);
+}
+
+function snapshotMissile(match, missile, viewerId) {
+  const view = missileVisibility(match, missile, viewerId);
+  if (!view.include) return null;
+  const trail = C.visibleTrail(missile, view).map((p) => ({ x: p.x, y: p.y }));
+  return {
+    id: missile.id,
+    kind: missile.kind,
+    ownerId: missile.ownerId,
+    x: missile.x,
+    y: missile.y,
+    sx: missile.sx,
+    sy: missile.sy,
+    tx: missile.tx,
+    ty: missile.ty,
+    stealth: missile.stealth,
+    age: missile.age || 0,
+    trail,
+  };
 }
 
 function createPlayer(seat, index, count) {
@@ -360,6 +373,7 @@ function fireDefense(match, player, x, y) {
     ty: y,
     speed: C.DEFENSE_SPEED,
     stealth: 0,
+    age: 0,
     trail: [{ x: turret.x, y: turret.y }],
   });
   pushEvent(match, { type: "launchDefense", playerId: player.id, x, y });
@@ -384,6 +398,7 @@ function fireOffense(match, player, x, y) {
     ty: y,
     speed: offenseSpeed(player),
     stealth: player.research.stealthMissiles || 0,
+    age: 0,
     trail: [{ x: launcher.x, y: launcher.y }],
   });
   pushEvent(match, { type: "launchOffense", playerId: player.id, x, y });
@@ -409,6 +424,7 @@ function buyResearch(match, playerId, upgradeId) {
 function moveMissiles(match, dt) {
   const remain = [];
   for (const missile of match.missiles) {
+    missile.age = (missile.age || 0) + dt;
     const dx = missile.tx - missile.x;
     const dy = missile.ty - missile.y;
     const d = Math.hypot(dx, dy);
@@ -595,19 +611,7 @@ function snapshot(match, viewerId) {
         reload: p.id === viewerId ? s.reload : undefined,
       })),
     })),
-    missiles: match.missiles.map((m) => ({
-      id: m.id,
-      kind: m.kind,
-      ownerId: m.ownerId,
-      x: m.x,
-      y: m.y,
-      sx: m.sx,
-      sy: m.sy,
-      tx: m.tx,
-      ty: m.ty,
-      stealth: m.stealth,
-      trail: m.trail,
-    })),
+    missiles: match.missiles.map((m) => snapshotMissile(match, m, viewerId)).filter(Boolean),
     explosions: match.explosions.map((e) => ({
       id: e.id,
       kind: e.kind,
@@ -646,6 +650,7 @@ module.exports = {
   snapshot,
   serializeSeats,
   pointInDome,
+  missileVisibility,
   upgradeCost,
   livingPlayers,
   ringRadius,

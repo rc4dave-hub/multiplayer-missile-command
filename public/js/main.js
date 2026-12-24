@@ -331,7 +331,9 @@
       btn.classList.toggle("maxed", maxed);
       btn.classList.toggle("ready", affordable);
       const nextCost = maxed ? "MAX" : `${cost} RP`;
-      btn.innerHTML = `<strong>${def.short} ${tier}/3 · ${nextCost}</strong><small>${def.name}${maxed ? " · " + def.tiers[2] : ""}</small>`;
+      const detail = maxed ? def.tiers[2] : def.tiers[tier];
+      btn.title = `${def.name}: ${detail}`;
+      btn.innerHTML = `<strong>${def.short} ${tier}/3 · ${nextCost}</strong><small>${def.name} · ${detail}</small>`;
     }
   }
 
@@ -747,34 +749,60 @@
     else drawTurret(structure, player);
   }
 
-  function drawMissile(missile, owner) {
-    const color = owner ? owner.color : "#fff";
-    const stealth = missile.stealth || 0;
-    const trail = missile.trail || [];
-    ctx.save();
-    if (stealth >= 3) {
-      const show = Math.floor(performance.now() / 90) % 3 === 0;
-      if (show) {
-        ctx.fillStyle = hexAlpha(color, 0.55);
-        ctx.beginPath();
-        ctx.arc(missile.x, missile.y, 2.2, 0, Math.PI * 2);
-        ctx.fill();
-      }
-    } else {
-      const keep = stealth === 0 ? trail.length : stealth === 1 ? Math.ceil(trail.length * (2 / 3)) : Math.ceil(trail.length * (1 / 3));
-      const slice = trail.slice(-keep);
-      if (slice.length > 1) {
-        ctx.beginPath();
-        ctx.moveTo(slice[0].x, slice[0].y);
-        for (let i = 1; i < slice.length; i += 1) ctx.lineTo(slice[i].x, slice[i].y);
-        glowStroke(hexAlpha(color, 0.9), (missile.kind === "defense" ? 1.6 : 2.1) / state.cam.zoom);
-        ctx.stroke();
-      }
-    }
-    ctx.fillStyle = "#fff";
+  function drawTrail(slice, color, alpha, width) {
+    if (!slice || slice.length < 2) return;
+    ctx.beginPath();
+    ctx.moveTo(slice[0].x, slice[0].y);
+    for (let i = 1; i < slice.length; i += 1) ctx.lineTo(slice[i].x, slice[i].y);
+    glowStroke(hexAlpha(color, alpha), width / state.cam.zoom);
+    ctx.stroke();
+  }
+
+  function drawWarhead(missile, alpha) {
+    ctx.fillStyle = hexAlpha("#ffffff", alpha);
     ctx.beginPath();
     ctx.arc(missile.x, missile.y, 2.4, 0, Math.PI * 2);
     ctx.fill();
+  }
+
+  function drawMissile(missile, owner, viewer, viewerId) {
+    const view = C.stealthView(missile, viewerId, viewer);
+    if (!view.include) return;
+    const color = owner ? owner.color : "#fff";
+    const trail = C.visibleTrail(missile, view);
+    const trailWidth = missile.kind === "defense" ? 1.6 : 2.1;
+    const age = C.missileAge(missile);
+    ctx.save();
+    if (view.mode === "own") {
+      drawTrail(trail, color, 0.42, trailWidth);
+      drawWarhead(missile, 0.72);
+      ctx.strokeStyle = hexAlpha(color, 0.55);
+      ctx.lineWidth = 1.1 / state.cam.zoom;
+      ctx.beginPath();
+      ctx.arc(missile.x, missile.y, 4.2, 0, Math.PI * 2);
+      ctx.stroke();
+    } else if (view.mode === "l1") {
+      const fade = Math.max(0, 1 - age / C.STEALTH_L1_TAIL_SECONDS);
+      if (fade > 0) drawTrail(trail, color, 0.9 * fade, trailWidth);
+      drawWarhead(missile, 1);
+    } else if (view.mode === "l2") {
+      const fade = Math.max(0, 1 - age / C.STEALTH_L2_TAIL_SECONDS);
+      if (fade > 0) {
+        drawTrail(trail, color, 0.7 * fade, trailWidth);
+        drawWarhead(missile, 0.45 * fade + 0.2);
+      } else {
+        const show = Math.floor(performance.now() / 110) % 4 === 0;
+        if (show) {
+          ctx.fillStyle = hexAlpha(color, 0.42);
+          ctx.beginPath();
+          ctx.arc(missile.x, missile.y, 2.1, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+    } else {
+      drawTrail(trail, color, 0.9, trailWidth);
+      drawWarhead(missile, 1);
+    }
     if (missile.kind === "defense") {
       ctx.strokeStyle = "#ffffff";
       ctx.lineWidth = 1.4 / state.cam.zoom;
@@ -831,7 +859,8 @@
       ctx.textAlign = "center";
       ctx.fillText(player.callsign, Math.cos(player.angle) * labelR, Math.sin(player.angle) * labelR);
     }
-    for (const missile of snap.missiles) drawMissile(missile, byId[missile.ownerId]);
+    const viewer = byId[snap.you];
+    for (const missile of snap.missiles) drawMissile(missile, byId[missile.ownerId], viewer, snap.you);
     for (const explosion of snap.explosions) drawExplosion(explosion, byId[explosion.ownerId]);
     for (const p of snap.particles || []) {
       ctx.fillStyle = hexAlpha(p.color || "#fff", Math.max(0, p.life));

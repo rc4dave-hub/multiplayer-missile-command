@@ -110,7 +110,11 @@ Four mirrored upgrades, three tiers, costs **1 / 2 / 3**. Tiers must be bought i
 
 ### Offense
 - **Faster Missiles:** +20% / +40% / +60% speed
-- **Stealth Missiles:** trail shortens by 1/3, then 2/3, then fades to faint intermittent blips after leaving the launch area
+- **Stealth Missiles:** the firing player always sees their own shot with a translucent trail and warhead. Other players see:
+  - **Level 0:** full warhead and full trail
+  - **Level 1:** a short launch tail that quickly fades out before the missile reaches a defensive dome; the warhead stays visible in open space. Once the missile enters a player's dome, that player sees the warhead and a short terminal trail
+  - **Level 2:** an even shorter launch-only tail, then faint periodic blips / a dimmed signature in open space. The missile becomes fully visible once it enters a player's defensive dome
+  - **Level 3:** completely invisible to other players (no warhead, glow, trail, or blips) until the missile crosses into that player's defensive dome. Dome entry uses the same arc/radius check as defensive turret fire. Per-player snapshots omit Level 3 missiles until they enter the viewer's dome, while intercept and impact physics stay unchanged
 
 ### Defense
 - **Faster Turret:** +10% / +20% / +30% fire/reload rate
@@ -125,7 +129,7 @@ Other players’ research picks stay hidden through **Round 1** and are revealed
 - Cities are layered futuristic citadels with lit windows and a glowing energy spire; destroyed cities leave a charred crater and smoke.
 - Offensive launchers are armored bunker complexes with twin silo bays, visible warheads when ready, and a launch flash when firing.
 - Defensive turrets are octagonal armored emplacements with a rotating dual-barrel head that tracks the last shot, distinct from the launchers.
-- Partial-dome arcs, missile trails, stealth blips, shockwave rings, destruction particles.
+- Partial-dome arcs, missile trails, stealth tails/blips, dome-entry reveals, shockwave rings, destruction particles.
 - Web Audio API synth-arcade mix: launches, interceptions, city impacts, tense underscore.
 - Underscore swells as players are eliminated and drops to a low drone when one player remains, until the next round.
 - Audio unlocks on the first tap. Mute button is always available.
@@ -134,6 +138,7 @@ Other players’ research picks stay hidden through **Round 1** and are revealed
 
 - Server ticks simulation at 30 Hz and broadcasts snapshots at 15 Hz.
 - Clients send fire taps in world coordinates and research purchases. The server decides defense vs offense, ammo, reloads, hits, score, and elimination.
+- Snapshots are per player. A Level 3 stealth missile is left out of another player's snapshot until it enters that player's defensive dome. The owner still receives their own missile. Collision and intercept checks still use the full server missile list.
 - Disconnects during a match convert that seat to AI so the round can finish.
 - Multiple concurrent lobbies can run on one server.
 

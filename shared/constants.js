@@ -29,7 +29,7 @@
       tree: "offense",
       name: "Stealth Missiles",
       short: "STL",
-      tiers: ["Trail −1/3", "Trail −2/3", "Faint blips"],
+      tiers: ["Brief fading tail", "Faint blips in flight", "Invisible until dome"],
     },
     fasterTurret: {
       id: "fasterTurret",
@@ -53,6 +53,68 @@
     "fasterTurret",
     "widerBlast",
   ];
+
+  const STEALTH_L1_TAIL_SECONDS = 0.52;
+  const STEALTH_L2_TAIL_SECONDS = 0.2;
+  const STEALTH_L1_TAIL_POINTS = 6;
+  const STEALTH_L2_TAIL_POINTS = 3;
+  const STEALTH_TERMINAL_TRAIL = 8;
+
+  function angleDelta(a, b) {
+    let d = a - b;
+    while (d > Math.PI) d -= Math.PI * 2;
+    while (d < -Math.PI) d += Math.PI * 2;
+    return d;
+  }
+
+  function pointInDome(player, x, y) {
+    if (!player || !player.dome) return false;
+    const dx = x - player.dome.x;
+    const dy = y - player.dome.y;
+    if (Math.hypot(dx, dy) > player.dome.radius) return false;
+    const pointAngle = Math.atan2(y, x);
+    return Math.abs(angleDelta(pointAngle, player.angle)) <= player.dome.halfAngle;
+  }
+
+  function missileAge(missile) {
+    return Number.isFinite(missile && missile.age) ? missile.age : 0;
+  }
+
+  function stealthView(missile, viewerId, viewer) {
+    const own = !!(missile && missile.ownerId === viewerId);
+    const stealth = !missile || missile.kind === "defense" ? 0 : missile.stealth || 0;
+    const inDome = !!(viewer && missile && pointInDome(viewer, missile.x, missile.y));
+    if (own) {
+      return { include: true, own: true, inDome, mode: stealth > 0 ? "own" : "full", stealth };
+    }
+    if (!missile || missile.kind !== "offense" || stealth <= 0) {
+      return { include: true, own: false, inDome, mode: "full", stealth };
+    }
+    if (inDome) {
+      return { include: true, own: false, inDome: true, mode: "revealed", stealth };
+    }
+    if (stealth === 1) {
+      return { include: true, own: false, inDome: false, mode: "l1", stealth };
+    }
+    if (stealth === 2) {
+      return { include: true, own: false, inDome: false, mode: "l2", stealth };
+    }
+    return { include: false, own: false, inDome: false, mode: "hidden", stealth };
+  }
+
+  function visibleTrail(missile, view) {
+    const trail = (missile && missile.trail) || [];
+    if (!view || view.mode === "full" || view.mode === "own") return trail;
+    if (view.mode === "revealed") return trail.slice(-STEALTH_TERMINAL_TRAIL);
+    const age = missileAge(missile);
+    if (view.mode === "l1") {
+      return age < STEALTH_L1_TAIL_SECONDS ? trail.slice(-STEALTH_L1_TAIL_POINTS) : [];
+    }
+    if (view.mode === "l2") {
+      return age < STEALTH_L2_TAIL_SECONDS ? trail.slice(-STEALTH_L2_TAIL_POINTS) : [];
+    }
+    return [];
+  }
 
   return {
     GAME_ID: "mmc",
@@ -93,5 +155,15 @@
     MDNS_SERVICE: "_mmc._tcp.local",
     CALLSIGN_MIN: 2,
     CALLSIGN_MAX: 16,
+    STEALTH_L1_TAIL_SECONDS,
+    STEALTH_L2_TAIL_SECONDS,
+    STEALTH_L1_TAIL_POINTS,
+    STEALTH_L2_TAIL_POINTS,
+    STEALTH_TERMINAL_TRAIL,
+    angleDelta,
+    pointInDome,
+    missileAge,
+    stealthView,
+    visibleTrail,
   };
 });
