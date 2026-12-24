@@ -53,7 +53,7 @@ cd android
 
 The debug APK is written to `android/app/build/outputs/apk/debug/app-debug.apk`. It is signed with the standard Android debug keystore, so phones can install it after **Install unknown apps** is enabled. Android can host and join.
 
-GitHub Releases on this branch also publish `multiplayer-missile-command-offline-android.apk` together with the Linux AppImage and Windows portable `.exe`.
+The GitHub `offline-latest` prerelease publishes Linux AppImage and Windows portable builds as soon as those builds pass. The Android APK is attached separately once its build and signature verification pass.
 
 ## Node development server
 
