@@ -12,10 +12,12 @@ function threatFor(match, bot) {
   for (const missile of match.missiles) {
     if (missile.kind !== "offense") continue;
     if (missile.ownerId === bot.id) continue;
+    const inDome = pointInDome(bot, missile.x, missile.y);
+    if ((missile.stealth || 0) >= 3 && !inDome) continue;
     const targetsOwn = bot.structures.some(
       (s) => s.alive && Math.hypot(s.x - missile.tx, s.y - missile.ty) < 28
     );
-    if (!targetsOwn && !pointInDome(bot, missile.x, missile.y)) continue;
+    if (!targetsOwn && !inDome) continue;
     const eta = Math.hypot(missile.tx - missile.x, missile.ty - missile.y);
     if (eta < bestScore) {
       bestScore = eta;
