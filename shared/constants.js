@@ -55,8 +55,6 @@
   ];
 
   return {
-    GAME_ID: "mmc",
-    PROTOCOL: 1,
     TICK_HZ: 30,
     SNAPSHOT_HZ: 15,
     ROUND_SECONDS: 240,
@@ -87,10 +85,6 @@
     OFFENSE_IMPACT_RADIUS: 16,
     MISSILE_HIT_RADIUS: 7,
     STRUCTURE_HIT_RADIUS: 11,
-    BEACON_UDP_PORT: 41234,
-    BEACON_INTERVAL_MS: 1000,
-    BEACON_TTL_MS: 4000,
-    MDNS_SERVICE: "_mmc._tcp.local",
     CALLSIGN_MIN: 2,
     CALLSIGN_MAX: 16,
   };

@@ -10,20 +10,15 @@
 # If GitHub can't be reached, it keeps running the last good checkout.
 # The first start installs git and downloads npm packages, which takes a minute or two.
 #
-# Phones join at http://<truenas-lan-ip>:8788 and pick a game from the host list.
+# Phones join at http://<truenas-lan-ip>:8788 and pick a game from the open games list.
 
 services:
   multiplayer-missile-command:
     image: node:22
     container_name: multiplayer-missile-command
     restart: unless-stopped
-    # Optional: uncomment for host networking if LAN discovery (UDP 41234 broadcasts
-    # and mDNS on UDP 5353) doesn't list hosts from bridged networking. With host
-    # networking the "ports:" mappings below are ignored.
-    # network_mode: host
     ports:
       - "8788:8788"
-      - "41234:41234/udp"
     environment:
       PORT: "8788"
       TZ: America/Denver

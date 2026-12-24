@@ -2,7 +2,9 @@
 
 Mobile-first, real-time multiplayer Missile Command. Every threat is fired by a player or a lobby bot. The Node.js server is authoritative. Clients render a full-viewport canvas, speak WebSocket, and install as a PWA.
 
-## 1. Platform, lobby, and discovery
+## 1. Platform, lobby, and hosting
+
+`main` is for direct hosted play. Players open the server that is serving the page (localhost, a published URL, or TrueNAS) and join games on that same server. Standalone local-LAN discovery is planned for a future branch.
 
 ### Client
 - Full-viewport HTML5 Canvas, mobile-first touch UI.
@@ -12,34 +14,10 @@ Mobile-first, real-time multiplayer Missile Command. Every threat is fired by a 
 ### Pre-match lobby
 1. Player enters a callsign (2–16 characters).
 2. **Host Game** creates a lobby on the connected server.
-3. **Beacon / Local Hosts** lists live hosted games. Tap a host to join. Room codes are not used.
+3. **Open Games** lists live hosted games on this server. Tap a game to join. Room codes are not used.
 
-### Local Wi-Fi LAN beaconing
-When the Node server runs on a LAN it:
-- Advertises each open lobby over **UDP broadcast** on port `41234` once per second.
-- Advertises the same lobbies over **mDNS** as `_mmc._tcp.local`.
-- Listens for other hosts and expires silent beacons after 4 seconds.
-
-Joining devices that opened any LAN server see the combined host list. Tapping a remote host opens that host’s HTTP origin and joins the advertised lobby.
-
-UDP payload (JSON):
-
-```json
-{
-  "v": 1,
-  "game": "mmc",
-  "lobbyId": "…",
-  "name": "NOVA's Game",
-  "host": "NOVA",
-  "players": 2,
-  "maxPlayers": 8,
-  "phase": "lobby",
-  "port": 8787
-}
-```
-
-### Online / published hosting
-UDP and mDNS usually cannot cross the public internet. The same **Beacon / Local Hosts** list is mirrored over WebSockets: every open lobby on the published server appears immediately, and phones join with one tap.
+### Hosted / published play
+Every open lobby on the connected server appears over WebSockets. Phones and browsers join with one tap after opening that server’s HTTP or HTTPS URL.
 
 ### Host settings
 | Setting | Values | Default |
@@ -137,35 +115,29 @@ Other players’ research picks stay hidden through **Round 1** and are revealed
 - Disconnects during a match convert that seat to AI so the round can finish.
 - Multiple concurrent lobbies can run on one server.
 
-## 8. Local Wi-Fi hosting instructions
+## 8. Hosting instructions
 
-Requirements: Node.js 18+ on a computer joined to the same Wi-Fi as the phones.
+Requirements: Node.js 18+.
 
 ```bash
 npm install
 npm start
 ```
 
-The server listens on `0.0.0.0:8787` unless `PORT` is set.
+The server listens on `0.0.0.0:8787` unless `PORT` is set. TrueNAS uses port `8788` as documented in `truenas.yaml`.
 
-1. On the host computer, find the LAN IPv4 address (`hostname -I`, `ipconfig`, or Wi-Fi settings).
-2. Allow inbound **TCP 8787** (game + WebSocket) and **UDP 41234** (LAN beacons). mDNS uses UDP 5353.
-3. On each phone or laptop, open `http://<LAN-IP>:8787`.
-4. Enter a callsign. One player taps **Host Game**. Others tap that host in **Beacon / Local Hosts**.
+1. Start the server on the machine or container that will host play.
+2. Allow inbound **TCP** on the HTTP/WebSocket port (`8787` by default, `8788` on TrueNAS).
+3. On each phone or laptop, open the server URL, for example `http://<host>:8787` or the published HTTPS address.
+4. Enter a callsign. One player taps **Host Game**. Others tap that game in **Open Games**.
 5. Host sets score goal and bots, then taps **Start Match**.
-
-If the beacon list is empty:
-- Confirm every device is on the same Wi-Fi, not a guest/client-isolation network.
-- Confirm UDP 41234 is not blocked by a firewall.
-- Players can still open the host URL directly and tap the lobby once the page loads from that server.
 
 Optional environment variables:
 - `PORT` — HTTP/WebSocket port (default `8787`)
-- `MMC_DISABLE_BEACON=1` — skip UDP/mDNS (useful on hosts that forbid multicast)
 
 ## 9. Online play
 
-Open the published HTTPS URL. The lobby list is served over WebSockets, so several browsers can host and join without room codes. LAN UDP/mDNS is best-effort and may be inactive on cloud hosts; the WebSocket beacon list remains the join path.
+Open the published HTTPS URL. The open-games list is served over WebSockets, so several browsers can host and join without room codes. Players connect directly to the server hosting the page.
 
 ## 10. Project layout
 
@@ -174,7 +146,6 @@ SPEC.md                 This document
 server/index.js         HTTP, WebSocket, lobby, static + PWA
 server/game.js          Authoritative simulation
 server/bots.js          AI seats
-server/beacon.js        UDP broadcast + mDNS
 public/                 Canvas client, audio, PWA
 shared/constants.js     Shared rules and tuning
 test/sim.test.js        Simulation checks

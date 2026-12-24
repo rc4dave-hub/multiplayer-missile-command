@@ -7,7 +7,6 @@ const { WebSocketServer } = require("ws");
 const C = require("../shared/constants");
 const game = require("./game");
 const { thinkBots } = require("./bots");
-const { createBeacon, lanAddresses } = require("./beacon");
 
 const PORT = Number(process.env.PORT || 8787);
 const PUBLIC_DIR = path.join(__dirname, "..", "public");
@@ -29,7 +28,6 @@ const clients = new Map();
 const lobbies = new Map();
 let lobbySeq = 1;
 let playerSeq = 1;
-let remoteHosts = [];
 
 function sanitizeCallsign(raw) {
   const text = String(raw || "")
@@ -56,7 +54,6 @@ function lobbySummary(lobby) {
     maxPlayers: C.MAX_PLAYERS,
     phase: lobby.phase,
     scoreGoal: lobby.settings.scoreGoal,
-    remote: false,
   };
 }
 
@@ -64,18 +61,14 @@ function connectedHumans(lobby) {
   return lobby.players.filter((p) => !p.isBot && p.connected);
 }
 
-function localHostList() {
+function hostList() {
   return [...lobbies.values()]
     .filter((l) => l.phase === "lobby" && connectedHumans(l).length > 0)
     .map(lobbySummary);
 }
 
-function combinedHosts() {
-  return [...localHostList(), ...remoteHosts];
-}
-
 function broadcastHosts() {
-  const hosts = combinedHosts();
+  const hosts = hostList();
   for (const client of clients.values()) {
     send(client.ws, { type: "hosts", hosts });
   }
@@ -334,14 +327,13 @@ function handleMessage(client, raw) {
     send(client.ws, {
       type: "welcome",
       playerId: client.playerId,
-      hosts: combinedHosts(),
-      lan: lanAddresses(),
+      hosts: hostList(),
       port: PORT,
     });
     return;
   }
   if (type === "list") {
-    send(client.ws, { type: "hosts", hosts: combinedHosts() });
+    send(client.ws, { type: "hosts", hosts: hostList() });
     return;
   }
   if (type === "host") {
@@ -369,7 +361,7 @@ function handleMessage(client, raw) {
   if (type === "leave") {
     leaveLobby(client);
     send(client.ws, { type: "left" });
-    send(client.ws, { type: "hosts", hosts: combinedHosts() });
+    send(client.ws, { type: "hosts", hosts: hostList() });
     return;
   }
 
@@ -436,7 +428,7 @@ const server = http.createServer((req, res) => {
   }
   if (url.startsWith("/api/hosts")) {
     res.writeHead(200, { "Content-Type": "application/json", "Cache-Control": "no-cache" });
-    res.end(JSON.stringify({ hosts: combinedHosts(), lan: lanAddresses(), port: PORT }));
+    res.end(JSON.stringify({ hosts: hostList(), port: PORT }));
     return;
   }
   if (url.startsWith("/shared/")) {
@@ -476,7 +468,7 @@ wss.on("connection", (ws) => {
     playerId: null,
   };
   clients.set(client.id, client);
-  send(ws, { type: "hosts", hosts: combinedHosts() });
+  send(ws, { type: "hosts", hosts: hostList() });
 
   ws.on("message", (data) => handleMessage(client, data.toString()));
   ws.on("close", () => {
@@ -485,24 +477,11 @@ wss.on("connection", (ws) => {
   });
 });
 
-const beacon = createBeacon({
-  port: PORT,
-  getLobbies: () => localHostList().filter((h) => h.phase === "lobby"),
-  onRemoteHosts: (hosts) => {
-    remoteHosts = hosts;
-    broadcastHosts();
-  },
-});
-
 server.listen(PORT, "0.0.0.0", () => {
-  beacon.start();
-  const lans = lanAddresses();
   console.log(`Multiplayer Missile Command listening on http://0.0.0.0:${PORT}`);
-  for (const ip of lans) console.log(`  LAN: http://${ip}:${PORT}`);
 });
 
 function shutdown() {
-  beacon.stop();
   server.close();
   process.exit(0);
 }

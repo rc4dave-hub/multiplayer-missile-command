@@ -1,7 +1,7 @@
 {
   "name": "Multiplayer Missile Command",
   "short_name": "MMC",
-  "description": "Real-time multiplayer Missile Command with LAN beacon discovery",
+  "description": "Real-time multiplayer Missile Command for hosted play",
   "start_url": "/",
   "display": "standalone",
   "orientation": "any",
