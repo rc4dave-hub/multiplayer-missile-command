@@ -140,7 +140,21 @@ describe("runtime-agnostic GameRoom", () => {
     const matchState = inbox.find((item) => item.msg.type === "state" && item.clientId === "host");
     assert.ok(matchState);
     const me = matchState.msg.state.players.find((p) => p.id === hostPlayer.id);
+    const snapshotsBeforeRejectedInput = inbox.filter(
+      (item) => item.clientId === "host" && item.msg.type === "state"
+    ).length;
+    room.handleMessage("host", { type: "fire", x: Number.NaN, y: me.dome.y });
+    assert.equal(
+      inbox.filter((item) => item.clientId === "host" && item.msg.type === "state").length,
+      snapshotsBeforeRejectedInput,
+      "rejected input must not trigger a full state broadcast"
+    );
     room.handleMessage("host", { type: "fire", x: me.dome.x, y: me.dome.y });
+    assert.equal(
+      inbox.filter((item) => item.clientId === "host" && item.msg.type === "state").length,
+      snapshotsBeforeRejectedInput + 1,
+      "accepted input should still be reflected immediately"
+    );
     room.tickOnce(1 / 30);
     const beacon = room.getBeacon(8788);
     assert.equal(beacon.type, "mmc-host");

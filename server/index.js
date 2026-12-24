@@ -99,6 +99,10 @@ function createLanServer(options) {
   const preferredPort = Number(opts.port || process.env.PORT || C.DEFAULT_GAME_PORT);
   const enableBeacon = opts.enableBeacon !== false && process.env.MMC_DISABLE_BEACON !== "1";
   const sockets = new Map();
+  const maxPendingStateBytes = Number.isFinite(opts.maxPendingStateBytes)
+    ? Math.max(16 * 1024, opts.maxPendingStateBytes)
+    : 256 * 1024;
+  let heartbeatTimer = null;
   let clientSeq = 1;
   let boundPort = preferredPort;
   let room = null;
@@ -106,7 +110,40 @@ function createLanServer(options) {
   let remoteHosts = [];
 
   function send(ws, msg) {
-    if (ws && ws.readyState === 1) ws.send(JSON.stringify(msg));
+    if (!ws || ws.readyState !== 1) return false;
+    // State snapshots are replaceable: if a client is behind, skip this one
+    // and let the next 15 Hz snapshot deliver the freshest state instead of
+    // building an ever-older queue. Lobby/errors remain reliable.
+    if (msg && msg.type === "state" && ws.bufferedAmount > maxPendingStateBytes) {
+      return false;
+    }
+    try {
+      ws.send(JSON.stringify(msg));
+      return true;
+    } catch (err) {
+      console.warn("[mmc] websocket send failed:", err && err.message ? err.message : err);
+      return false;
+    }
+  }
+
+  function startHeartbeat() {
+    if (heartbeatTimer) clearInterval(heartbeatTimer);
+    heartbeatTimer = setInterval(() => {
+      for (const ws of sockets.values()) {
+        if (ws.readyState !== 1) continue;
+        if (ws.isAlive === false) {
+          ws.terminate();
+          continue;
+        }
+        ws.isAlive = false;
+        try {
+          ws.ping();
+        } catch (_) {
+          ws.terminate();
+        }
+      }
+    }, 15000);
+    if (typeof heartbeatTimer.unref === "function") heartbeatTimer.unref();
   }
 
   function hostList() {
@@ -193,6 +230,10 @@ function createLanServer(options) {
 
   wss.on("connection", (ws) => {
     const clientId = `C${clientSeq++}`;
+    ws.isAlive = true;
+    ws.on("pong", () => {
+      ws.isAlive = true;
+    });
     sockets.set(clientId, ws);
     const gameRoom = ensureRoom();
     gameRoom.addClient(clientId);
@@ -208,6 +249,7 @@ function createLanServer(options) {
   async function start() {
     boundPort = await listenAvailable(server, preferredPort, host);
     ensureRoom();
+    startHeartbeat();
     if (enableBeacon) {
       beacon = createBeacon({
         gamePort: boundPort,
@@ -224,6 +266,8 @@ function createLanServer(options) {
   }
 
   async function stop() {
+    if (heartbeatTimer) clearInterval(heartbeatTimer);
+    heartbeatTimer = null;
     if (beacon) beacon.stop();
     beacon = null;
     if (room) room.stop();
