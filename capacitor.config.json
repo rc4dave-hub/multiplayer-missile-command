@@ -1,0 +1,12 @@
+{
+  "appId": "com.mmc.missilecommand",
+  "appName": "Multiplayer Missile Command",
+  "webDir": "www",
+  "server": {
+    "androidScheme": "http",
+    "cleartext": true
+  },
+  "android": {
+    "allowMixedContent": true
+  }
+}

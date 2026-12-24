@@ -1,6 +1,13 @@
-"use strict";
-
-const C = require("../shared/constants");
+(function (root, factory) {
+  const constants =
+    (typeof module === "object" && module.exports && typeof require === "function"
+      ? require("../shared/constants")
+      : null) || (root && root.MMC);
+  const api = factory(constants);
+  if (typeof module === "object" && module.exports) module.exports = api;
+  if (root) root.MMCGame = api;
+})(typeof globalThis !== "undefined" ? globalThis : this, function (C) {
+  "use strict";
 
 let nextId = 1;
 function uid(prefix) {
@@ -641,7 +648,7 @@ function serializeSeats(match) {
   }));
 }
 
-module.exports = {
+return {
   createMatch,
   rebuildRound,
   tick,
@@ -659,3 +666,4 @@ module.exports = {
   fireRateMultiplier,
   C,
 };
+});

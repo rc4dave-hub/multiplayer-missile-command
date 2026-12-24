@@ -2,19 +2,61 @@
   "name": "multiplayer-missile-command",
   "version": "1.0.0",
   "private": true,
-  "description": "Mobile-first real-time multiplayer Missile Command for hosted play",
-  "main": "server/index.js",
+  "description": "Offline local Wi-Fi multiplayer Missile Command for desktop and Android",
+  "main": "electron/main.js",
+  "author": "rc4dave-hub",
   "type": "commonjs",
   "scripts": {
-    "start": "node server/index.js",
-    "dev": "node server/index.js",
+    "start": "node scripts/bundle-web.js && node server/index.js",
+    "dev": "npm start",
     "test": "node --test test/*.test.js",
-    "icons": "node scripts/generate-icons.js"
+    "icons": "node scripts/generate-icons.js",
+    "bundle": "node scripts/generate-icons.js && node scripts/bundle-web.js",
+    "electron": "npm run bundle && electron .",
+    "dist:linux": "npm run bundle && electron-builder --linux AppImage",
+    "dist:win": "npm run bundle && electron-builder --win portable",
+    "cap:sync": "npm run bundle && cap sync android",
+    "android:debug": "npm run cap:sync && cd android && ./gradlew assembleDebug"
   },
   "engines": {
     "node": ">=18"
   },
   "dependencies": {
     "ws": "^8.18.3"
+  },
+  "devDependencies": {
+    "@capacitor/android": "^6.2.4",
+    "@capacitor/cli": "^6.2.4",
+    "@capacitor/core": "^6.2.4",
+    "electron": "^33.4.11",
+    "electron-builder": "^25.1.8"
+  },
+  "build": {
+    "appId": "com.mmc.missilecommand",
+    "productName": "Multiplayer Missile Command",
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "files": [
+      "electron/**/*",
+      "server/**/*",
+      "shared/**/*",
+      "public/**/*",
+      "package.json"
+    ],
+    "linux": {
+      "target": [
+        "AppImage"
+      ],
+      "category": "Game",
+      "icon": "build/icon.png"
+    },
+    "win": {
+      "target": [
+        "portable"
+      ],
+      "icon": "build/icon.ico"
+    }
   }
 }
