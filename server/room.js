@@ -30,6 +30,11 @@
     };
 
     const clients = new Map();
+    const now = typeof opts.now === "function" ? opts.now : Date.now;
+    const actionLimits = {
+      fire: { capacity: 8, refillPerSecond: 8 },
+      research: { capacity: 4, refillPerSecond: 2 },
+    };
     let lobby = null;
     let tickTimer = null;
     let playerSeq = 1;
@@ -38,6 +43,27 @@
     function send(client, msg) {
       if (!client) return;
       sendFn(client.id, msg);
+    }
+
+    // Token buckets bound abusive/repeated input without penalizing normal play.
+    function allowAction(client, action) {
+      const limit = actionLimits[action];
+      if (!limit) return true;
+      const timestamp = now();
+      const bucket = client.rateLimits[action] || {
+        tokens: limit.capacity,
+        updatedAt: timestamp,
+      };
+      const elapsed = Math.max(0, timestamp - bucket.updatedAt) / 1000;
+      bucket.tokens = Math.min(limit.capacity, bucket.tokens + elapsed * limit.refillPerSecond);
+      bucket.updatedAt = timestamp;
+      if (bucket.tokens < 1) {
+        client.rateLimits[action] = bucket;
+        return false;
+      }
+      bucket.tokens -= 1;
+      client.rateLimits[action] = bucket;
+      return true;
     }
 
     function sanitizeCallsign(raw) {
@@ -353,6 +379,7 @@
         callsign: null,
         lobbyId: null,
         playerId: null,
+        rateLimits: Object.create(null),
       };
       clients.set(clientId, client);
       send(client, {
@@ -450,15 +477,17 @@
         return;
       }
       if (type === "fire") {
-        if (!lobby.match) return;
-        game.fire(lobby.match, client.playerId, Number(msg.x), Number(msg.y));
-        sendSnapshots();
+        if (!lobby.match || !allowAction(client, "fire")) return;
+        const result = game.fire(lobby.match, client.playerId, Number(msg.x), Number(msg.y));
+        // A rejected shot does not change authoritative state; avoid broadcasting
+        // a full snapshot for invalid, out-of-ammo, or reload-blocked requests.
+        if (result && result.ok) sendSnapshots();
         return;
       }
       if (type === "research") {
-        if (!lobby.match) return;
-        game.buyResearch(lobby.match, client.playerId, msg.upgradeId);
-        sendSnapshots();
+        if (!lobby.match || !allowAction(client, "research")) return;
+        const result = game.buyResearch(lobby.match, client.playerId, msg.upgradeId);
+        if (result && result.ok) sendSnapshots();
       }
     }
 
