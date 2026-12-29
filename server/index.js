@@ -223,7 +223,14 @@ function createLanServer(options) {
     });
   });
 
-  const wss = new WebSocketServer({ server, path: "/ws" });
+  // Clients only send small control messages; bound memory use from oversized
+  // frames and disable compression for this low-bandwidth LAN protocol.
+  const wss = new WebSocketServer({
+    server,
+    path: "/ws",
+    maxPayload: 16 * 1024,
+    perMessageDeflate: false,
+  });
   wss.on("error", (err) => {
     console.warn("[mmc] websocket server error:", err && err.message ? err.message : err);
   });
@@ -239,7 +246,13 @@ function createLanServer(options) {
     gameRoom.addClient(clientId);
     send(ws, { type: "hosts", hosts: hostList() });
 
-    ws.on("message", (data) => gameRoom.handleMessage(clientId, data.toString()));
+    ws.on("message", (data, isBinary) => {
+      if (isBinary) {
+        ws.close(1003, "Text messages only");
+        return;
+      }
+      gameRoom.handleMessage(clientId, data.toString());
+    });
     ws.on("close", () => {
       gameRoom.removeClient(clientId);
       sockets.delete(clientId);
