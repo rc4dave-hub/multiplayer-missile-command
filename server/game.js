@@ -353,7 +353,12 @@ function fire(match, playerId, x, y) {
   if (match.phase !== "playing") return { ok: false, reason: "not-playing" };
   const player = match.players.find((p) => p.id === playerId);
   if (!player || player.eliminated) return { ok: false, reason: "dark" };
-  if (!Number.isFinite(x) || !Number.isFinite(y)) return { ok: false, reason: "bad-target" };
+  if (
+    !Number.isFinite(x) ||
+    !Number.isFinite(y) ||
+    Math.abs(x) > C.MAX_TARGET_COORDINATE ||
+    Math.abs(y) > C.MAX_TARGET_COORDINATE
+  ) return { ok: false, reason: "bad-target" };
 
   if (pointInDome(player, x, y)) {
     return fireDefense(match, player, x, y);

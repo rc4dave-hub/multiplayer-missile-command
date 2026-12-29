@@ -149,6 +149,12 @@ describe("runtime-agnostic GameRoom", () => {
       snapshotsBeforeRejectedInput,
       "rejected input must not trigger a full state broadcast"
     );
+    room.handleMessage("host", { type: "fire", x: me.dome.x + 6000, y: me.dome.y });
+    assert.equal(
+      inbox.filter((item) => item.clientId === "host" && item.msg.type === "state").length,
+      snapshotsBeforeRejectedInput,
+      "out-of-world targets must not trigger a snapshot"
+    );
     room.handleMessage("host", { type: "fire", x: me.dome.x, y: me.dome.y });
     assert.equal(
       inbox.filter((item) => item.clientId === "host" && item.msg.type === "state").length,
@@ -161,5 +167,39 @@ describe("runtime-agnostic GameRoom", () => {
     assert.equal(beacon.port, 8788);
     room.stop();
     assert.equal(typeof game.createMatch, "function");
+  });
+});
+
+
+describe("fixed-step room simulation", () => {
+  it("caps catch-up work after a delayed timer callback", () => {
+    const inbox = [];
+    let clock = 0;
+    let timerCallback = null;
+    const room = createGameRoom({
+      port: 8788,
+      clockNow: () => clock,
+      setInterval(callback) {
+        timerCallback = callback;
+        return { unref() {} };
+      },
+      clearInterval() {},
+      send(clientId, msg) {
+        inbox.push({ clientId, msg });
+      },
+    });
+    room.addClient("host");
+    room.handleMessage("host", { type: "host", callsign: "NOVA" });
+    room.addClient("guest");
+    room.handleMessage("guest", { type: "join", callsign: "REX" });
+    room.handleMessage("host", { type: "settings", bots: 0 });
+    room.handleMessage("host", { type: "start" });
+
+    const before = inbox.filter((item) => item.clientId === "host" && item.msg.type === "state").at(-1).msg.state.timeLeft;
+    clock = 1000;
+    timerCallback();
+    const after = inbox.filter((item) => item.clientId === "host" && item.msg.type === "state").at(-1).msg.state.timeLeft;
+    assert.ok(Math.abs((before - after) - 4 / 30) < 0.001, "a one-second stall should be capped at five simulation steps (the latest 15 Hz snapshot is step four)");
+    room.stop();
   });
 });

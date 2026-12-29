@@ -853,7 +853,24 @@
       ctx.fillText(player.callsign, Math.cos(player.angle) * labelR, Math.sin(player.angle) * labelR);
     }
     const viewer = byId[snap.you];
-    for (const missile of snap.missiles) drawMissile(missile, byId[missile.ownerId], viewer, snap.you);
+    const previousMissiles = state.prevSnapshot && state.prevSnapshot.missiles;
+    let missiles = snap.missiles;
+    if (previousMissiles && state.snapAt) {
+      // Blend between the last two authoritative snapshots instead of stepping
+      // missile positions abruptly at the 15 Hz network snapshot rate.
+      const alpha = Math.max(0, Math.min(1, (performance.now() - state.snapAt) / (1000 / C.SNAPSHOT_HZ)));
+      const previousById = new Map(previousMissiles.map((missile) => [missile.id, missile]));
+      missiles = snap.missiles.map((missile) => {
+        const previous = previousById.get(missile.id);
+        if (!previous) return missile;
+        return {
+          ...missile,
+          x: previous.x + (missile.x - previous.x) * alpha,
+          y: previous.y + (missile.y - previous.y) * alpha,
+        };
+      });
+    }
+    for (const missile of missiles) drawMissile(missile, byId[missile.ownerId], viewer, snap.you);
     for (const explosion of snap.explosions) drawExplosion(explosion, byId[explosion.ownerId]);
     for (const p of snap.particles || []) {
       ctx.fillStyle = hexAlpha(p.color || "#fff", Math.max(0, p.life));

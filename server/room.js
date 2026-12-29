@@ -31,7 +31,13 @@
 
     const clients = new Map();
     const now = typeof opts.now === "function" ? opts.now : Date.now;
+    const clockNow = typeof opts.clockNow === "function"
+      ? opts.clockNow
+      : () => (typeof performance !== "undefined" ? performance.now() : Date.now());
+    const setTimer = opts.setInterval || setInterval;
+    const clearTimer = opts.clearInterval || clearInterval;
     const actionLimits = {
+      message: { capacity: 40, refillPerSecond: 20 },
       fire: { capacity: 8, refillPerSecond: 8 },
       research: { capacity: 4, refillPerSecond: 2 },
     };
@@ -185,7 +191,7 @@
 
     function stopLoop() {
       if (tickTimer) {
-        clearInterval(tickTimer);
+        clearTimer(tickTimer);
         tickTimer = null;
       }
     }
@@ -193,16 +199,34 @@
     function startLoop() {
       stopLoop();
       const dt = 1 / C.TICK_HZ;
-      const snapEvery = C.TICK_HZ / C.SNAPSHOT_HZ;
+      const stepMs = 1000 / C.TICK_HZ;
+      const snapEvery = Math.max(1, Math.round(C.TICK_HZ / C.SNAPSHOT_HZ));
+      const maxCatchUpSteps = 5;
+      let accumulator = 0;
+      let lastTime = clockNow();
       let snapCount = 0;
-      tickTimer = setInterval(() => {
-        tickOnce(dt, snapEvery, () => {
-          snapCount += 1;
-          return snapCount >= snapEvery;
-        }, () => {
-          snapCount = 0;
-        });
-      }, 1000 / C.TICK_HZ);
+
+      // Simulate at a fixed rate. Cap catch-up work after a stalled event loop
+      // so a suspended desktop or Android host cannot trigger a huge update burst.
+      tickTimer = setTimer(() => {
+        const currentTime = clockNow();
+        const elapsed = Math.max(0, Math.min(currentTime - lastTime, stepMs * maxCatchUpSteps));
+        lastTime = currentTime;
+        accumulator = Math.min(accumulator + elapsed, stepMs * maxCatchUpSteps);
+
+        let steps = 0;
+        while (accumulator + 0.001 >= stepMs && steps < maxCatchUpSteps && lobby && lobby.match) {
+          tickOnce(dt, snapEvery, () => {
+            snapCount += 1;
+            return snapCount >= snapEvery;
+          }, () => {
+            snapCount = 0;
+          });
+          accumulator -= stepMs;
+          steps += 1;
+        }
+      }, stepMs);
+      if (tickTimer && typeof tickTimer.unref === "function") tickTimer.unref();
     }
 
     function tickOnce(dt, snapEvery, shouldSnap, resetSnap) {
@@ -403,13 +427,17 @@
       if (!client) return;
       let msg = raw;
       if (typeof raw === "string") {
+        if (raw.length > 8192 || !allowAction(client, "message")) return;
         try {
           msg = JSON.parse(raw);
         } catch (_) {
           return;
         }
+      } else if (!allowAction(client, "message")) {
+        return;
       }
-      const type = msg && msg.type;
+      if (!msg || typeof msg !== "object" || Array.isArray(msg)) return;
+      const type = typeof msg.type === "string" ? msg.type : "";
       if (type === "hello") {
         const callsign = sanitizeCallsign(msg.callsign) || client.callsign;
         if (callsign) client.callsign = callsign;
