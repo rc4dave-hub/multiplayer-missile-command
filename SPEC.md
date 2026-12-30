@@ -53,7 +53,7 @@ Independent per device:
 ## 3. Combat, rounds, elimination, Final Two
 
 - No random sky waves. Only player and bot missiles.
-- Defensive shots create expanding/shrinking shockwave rings that linger **0.58s** (shorter than 1980 Missile Command’s ~0.8–1.0s) so a second missile can still slip through.
+- Defensive shots create expanding/shrinking shockwave rings that linger **2.25s** (matching the original 1980 Missile Command arcade version).
 - Offensive impacts destroy cities, launchers, and turrets in a small radius.
 - Rounds last **~4 minutes** (240 seconds), or end early when one or zero players remain.
 - A player is eliminated and goes dark when all **4 cities and all launchers** (2 offensive + defensive turret) are destroyed.
