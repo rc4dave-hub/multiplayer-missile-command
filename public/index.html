@@ -11,10 +11,10 @@
     <meta name="theme-color" content="#05070d" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <title>Multiplayer Missile Command</title>
-    <link rel="manifest" href="/manifest.webmanifest" />
-    <link rel="icon" href="/icons/icon-192.png" />
-    <link rel="apple-touch-icon" href="/icons/icon-192.png" />
-    <link rel="stylesheet" href="/css/app.css" />
+    <link rel="manifest" href="manifest.webmanifest" />
+    <link rel="icon" href="icons/icon-192.png" />
+    <link rel="apple-touch-icon" href="icons/icon-192.png" />
+    <link rel="stylesheet" href="css/app.css" />
   </head>
   <body>
     <div id="app">
@@ -22,9 +22,9 @@
 
       <section id="lobby" class="panel">
         <div class="brand">
-          <p class="eyebrow">HOSTED PLAY</p>
+          <p class="eyebrow">LOCAL WI-FI</p>
           <h1>Multiplayer<br />Missile Command</h1>
-          <p class="tag">Connect to this server, host or join a game, and fight for the last cities.</p>
+          <p class="tag">Host on this device or join a nearby game. No internet connection required.</p>
         </div>
 
         <label class="field">
@@ -35,10 +35,20 @@
         <button id="hostBtn" class="primary" type="button">Host Game</button>
 
         <div class="hosts-head">
-          <h2>Open Games</h2>
-          <span id="hostCount">none yet</span>
+          <h2>Wi-Fi Hosts</h2>
+          <span id="hostCount">listening…</span>
         </div>
+        <p id="listenStatus" class="hint">Listening for Wi-Fi hosts…</p>
         <div id="hostList" class="host-list"></div>
+
+        <details id="manualJoin" class="manual">
+          <summary>Manual LAN IP</summary>
+          <div class="manual-row">
+            <input id="manualIp" maxlength="64" autocomplete="off" spellcheck="false" placeholder="192.168.1.20" />
+            <input id="manualPort" maxlength="5" inputmode="numeric" placeholder="8788" />
+            <button id="manualJoinBtn" class="ghost" type="button">Join</button>
+          </div>
+        </details>
         <p id="lobbyError" class="error" hidden></p>
       </section>
 
@@ -89,8 +99,15 @@
         <div id="overlayMsg" class="overlay-msg hidden"></div>
       </div>
     </div>
-    <script src="/shared/constants.js"></script>
-    <script src="/js/audio.js"></script>
-    <script src="/js/main.js"></script>
+    <script src="shared/constants.js"></script>
+    <script src="shared/uuid.js"></script>
+    <script src="shared/lan.js"></script>
+    <script src="engine/game.js"></script>
+    <script src="engine/bots.js"></script>
+    <script src="engine/room.js"></script>
+    <script src="js/audio.js"></script>
+    <script src="js/android-host.js"></script>
+    <script src="js/lan-bridge.js"></script>
+    <script src="js/main.js"></script>
   </body>
 </html>

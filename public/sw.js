@@ -1,14 +1,21 @@
-const CACHE = "mmc-v5";
+const CACHE = "mmc-offline-v1";
 const SHELL = [
-  "/",
-  "/index.html",
-  "/css/app.css",
-  "/js/main.js",
-  "/js/audio.js",
-  "/shared/constants.js",
-  "/manifest.webmanifest",
-  "/icons/icon-192.png",
-  "/icons/icon-512.png",
+  "./",
+  "./index.html",
+  "./css/app.css",
+  "./js/main.js",
+  "./js/audio.js",
+  "./js/lan-bridge.js",
+  "./js/android-host.js",
+  "./shared/constants.js",
+  "./shared/uuid.js",
+  "./shared/lan.js",
+  "./engine/game.js",
+  "./engine/bots.js",
+  "./engine/room.js",
+  "./manifest.webmanifest",
+  "./icons/icon-192.png",
+  "./icons/icon-512.png",
 ];
 
 self.addEventListener("install", (event) => {
@@ -25,16 +32,11 @@ self.addEventListener("activate", (event) => {
 
 self.addEventListener("fetch", (event) => {
   const url = new URL(event.request.url);
+  if (url.origin !== self.location.origin) return;
   if (url.pathname.startsWith("/ws") || url.pathname.startsWith("/api/") || url.pathname.startsWith("/health")) {
     return;
   }
   event.respondWith(
-    fetch(event.request)
-      .then((res) => {
-        const copy = res.clone();
-        caches.open(CACHE).then((cache) => cache.put(event.request, copy));
-        return res;
-      })
-      .catch(() => caches.match(event.request).then((hit) => hit || caches.match("/")))
+    caches.match(event.request).then((hit) => hit || fetch(event.request).catch(() => caches.match("./index.html")))
   );
 });

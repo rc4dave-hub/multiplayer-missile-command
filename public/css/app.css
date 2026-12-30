@@ -200,6 +200,35 @@ button {
   color: var(--danger);
 }
 
+.manual {
+  margin-top: 16px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 10px 12px;
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.manual summary {
+  cursor: pointer;
+  color: var(--muted);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  font-size: 12px;
+}
+
+.manual-row {
+  display: grid;
+  grid-template-columns: 1fr 88px auto;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.manual-row input {
+  font-size: 16px;
+  letter-spacing: 0.04em;
+  padding: 10px 12px;
+}
+
 .settings {
   display: grid;
   gap: 14px;

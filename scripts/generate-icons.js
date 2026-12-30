@@ -74,8 +74,44 @@ function writePng(file, size) {
   fs.writeFileSync(file, png);
 }
 
+function pngBuffer(size) {
+  const tmp = path.join(__dirname, "..", "build", `.icon-${size}.png`);
+  fs.mkdirSync(path.dirname(tmp), { recursive: true });
+  writePng(tmp, size);
+  const buf = fs.readFileSync(tmp);
+  fs.unlinkSync(tmp);
+  return buf;
+}
+
+function writeIco(file, sizes) {
+  const images = sizes.map((size) => ({ size, png: pngBuffer(size) }));
+  const header = Buffer.alloc(6);
+  header.writeUInt16LE(0, 0);
+  header.writeUInt16LE(1, 2);
+  header.writeUInt16LE(images.length, 4);
+  const entries = [];
+  let offset = 6 + images.length * 16;
+  for (const image of images) {
+    const entry = Buffer.alloc(16);
+    entry[0] = image.size >= 256 ? 0 : image.size;
+    entry[1] = image.size >= 256 ? 0 : image.size;
+    entry.writeUInt16LE(1, 4);
+    entry.writeUInt16LE(32, 6);
+    entry.writeUInt32LE(image.png.length, 8);
+    entry.writeUInt32LE(offset, 12);
+    entries.push(entry);
+    offset += image.png.length;
+  }
+  fs.writeFileSync(file, Buffer.concat([header, ...entries, ...images.map((image) => image.png)]));
+}
+
 const dir = path.join(__dirname, "..", "public", "icons");
+const buildDir = path.join(__dirname, "..", "build");
 fs.mkdirSync(dir, { recursive: true });
+fs.mkdirSync(buildDir, { recursive: true });
 writePng(path.join(dir, "icon-192.png"), 192);
 writePng(path.join(dir, "icon-512.png"), 512);
-console.log("Wrote PWA icons");
+writePng(path.join(buildDir, "icon.png"), 512);
+writePng(path.join(buildDir, "icon-256.png"), 256);
+writeIco(path.join(buildDir, "icon.ico"), [16, 32, 48, 64, 128, 256]);
+console.log("Wrote PWA and desktop icons");
